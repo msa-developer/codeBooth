@@ -1,28 +1,15 @@
 "use client";
-
-import {
-  Box,
-  Button,
-  Flex,
-  HStack,
-  Select,
-  Text,
-  useToast,
-} from "@chakra-ui/react";
-import dynamic from "next/dynamic";
-import { useRef, useState, useEffect, useContext } from "react";
+import { useRef, useContext, useEffect } from "react";
 import { AppearanceContext } from "./Appearance";
-import { useParams } from "next/navigation";
-import socket from "../services/socket";
-import { getRoomName, getUsername } from "../services/username";
-import { TerminalIcon, CheckIcon, PlayIcon } from "./icons";
-
-/* Monaco touches window — never render it on the server */
+import dynamic from "next/dynamic";
 const Editor = dynamic(
-  () => import("@monaco-editor/react").then((m) => m.Editor),
+  async () => {
+    const { Editor, loader } = await import("@monaco-editor/react");
+    loader.config({ paths: { vs: "/monaco/vs" } });
+    return Editor;
+  },
   { ssr: false },
 );
-
 const LANGUAGES = [
   { id: "javascript", label: "JavaScript", monaco: "javascript" },
   { id: "python", label: "Python", monaco: "python" },
@@ -245,156 +232,14 @@ function applyTheme(monaco) {
   monaco.editor.setTheme("sync-" + theme);
 }
 
-const CodingArea = ({ setUsers }) => {
-  const [codeValue, setCodeValue] = useState("");
+export default function CodingArea({ state, edit, canEdit, run }) {
   const { theme } = useContext(AppearanceContext);
-  const monacoRef = useRef();
+  const monacoRef = useRef(null),
+    runRef = useRef(run);
+  runRef.current = run;
   useEffect(() => {
     if (monacoRef.current) applyTheme(monacoRef.current);
   }, [theme]);
-  const { id: roomId } = useParams();
-
-  const toast = useToast();
-  const typingTimeoutRef = useRef(null);
-
-  const [isTyping, setIsTyping] = useState(false);
-  const [currentlyTypingUser, setCurrentlyTypingUser] = useState(null);
-  const [language, setLanguage] = useState("javascript");
-  const [running, setRunning] = useState(false);
-  const runningRef = useRef(false);
-  const [output, setOutput] = useState(null);
-  const [runBy, setRunBy] = useState("");
-
-  useEffect(() => {
-    socket.emit("joinRoom", {
-      roomId,
-      username: getUsername(),
-      roomName: getRoomName(),
-    });
-
-    socket.on("codeUpdate", (code) => {
-      setCodeValue(code);
-    });
-
-    socket.on("runUpdate", ({ running, output, by }) => {
-      setRunning(Boolean(running));
-      setOutput(output || null);
-      setRunBy(by || "");
-    });
-
-    socket.on("userListUpdate", (users) => {
-      setUsers(users);
-    });
-
-    socket.on("userJoined", (joinedUsername) => {
-      toast({
-        title: `${joinedUsername} joined the room`,
-        status: "info",
-        duration: 3000,
-      });
-    });
-
-    socket.on("userLeft", (leftUsername) => {
-      setCurrentlyTypingUser((current) =>
-        current === leftUsername ? null : current,
-      );
-      toast({
-        title: `${leftUsername} left the room`,
-        status: "warning",
-        duration: 3000,
-      });
-    });
-
-    socket.on("userTyping", setCurrentlyTypingUser);
-    socket.on("userStoppedTyping", (name) => {
-      setCurrentlyTypingUser((current) => (current === name ? null : current));
-    });
-
-    return () => {
-      socket.off("codeUpdate");
-      socket.off("runUpdate");
-      socket.off("userListUpdate");
-      socket.off("userJoined");
-      socket.off("userLeft");
-      socket.off("userTyping");
-      socket.off("userStoppedTyping");
-
-      if (typingTimeoutRef.current) {
-        clearTimeout(typingTimeoutRef.current);
-      }
-    };
-  }, [roomId, setUsers, toast]);
-
-  const handleCodeChange = (code) => {
-    const username = getUsername();
-    setCodeValue(code);
-    socket.emit("codeChange", { roomId, code });
-
-    if (!isTyping) {
-      socket.emit("userTyping", { roomId, username });
-      setIsTyping(true);
-    }
-
-    if (typingTimeoutRef.current) {
-      clearTimeout(typingTimeoutRef.current);
-    }
-
-    typingTimeoutRef.current = setTimeout(() => {
-      socket.emit("userStoppedTyping", { roomId, username });
-      setIsTyping(false);
-    }, 500);
-  };
-
-  const runCode = async () => {
-    if (running || runningRef.current) return;
-    runningRef.current = true;
-    setRunning(true);
-    setOutput(null);
-    setRunBy("");
-    socket.emit("runUpdate", { roomId, running: true, output: null });
-    try {
-      const res = await fetch("/api/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ language, code: codeValue }),
-      });
-      const data = await res.json();
-      socket.emit("runUpdate", {
-        roomId,
-        running: false,
-        output: res.ok
-          ? data
-          : { stdout: "", stderr: data.error || "Run failed.", code: 1 },
-      });
-    } catch {
-      socket.emit("runUpdate", {
-        roomId,
-        running: false,
-        output: {
-          stdout: "",
-          stderr: "Cannot reach the run service. Is the backend running?",
-          code: 1,
-        },
-      });
-    } finally {
-      runningRef.current = false;
-      setRunning(false);
-    }
-  };
-  const runRef = useRef(runCode);
-  runRef.current = runCode;
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-        e.preventDefault();
-        runRef.current();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   const OnMount = (editor, monaco) => {
     monacoRef.current = monaco;
     applyTheme(monaco);
@@ -439,213 +284,26 @@ const CodingArea = ({ setUsers }) => {
   };
 
   return (
-    <Box
-      as="main"
-      flex={{ base: "none", md: 1 }}
-      minW="0"
-      bg="elevated"
-      display="flex"
-      flexDirection="column"
-      minH="0"
-    >
-      <Flex
-        align="center"
-        gap="sm"
-        px="md"
-        py="sm"
-        bg="elevated"
-        borderBottom="1px solid"
-        borderColor="hairline"
-      >
-        <Select
-          aria-label="Programming language"
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          size="sm"
-          w="auto"
-          fontSize="14px"
-          bg="elevated"
-          color="ink"
-          border="1px solid"
-          borderColor="hairline"
-          rounded="sm"
-          _hover={{ borderColor: "mute" }}
-          _focusVisible={{
-            outline: "2px solid var(--color-focus)",
-            outlineOffset: "2px",
-            boxShadow: "none",
-          }}
-        >
-          {LANGUAGES.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.label}
-            </option>
-          ))}
-        </Select>
-        <HStack flex="1" minW="0" spacing="xs" color="mute">
-          {!currentlyTypingUser && <CheckIcon color="var(--color-accent)" />}
-          <Text textStyle="bodySm" noOfLines={1}>
-            {currentlyTypingUser ? currentlyTypingUser + " typing…" : "Synced"}
-          </Text>
-        </HStack>
-        <Text
-          textStyle="workspaceLabel"
-          color="mute"
-          display={{ base: "none", md: "block" }}
-        >
-          Ctrl + Enter
-        </Text>
-        <Button
-          variant="primarySm"
-          size="sm"
-          leftIcon={<PlayIcon />}
-          isLoading={running}
-          onClick={runCode}
-        >
-          Run
-        </Button>
-      </Flex>
-
-      {/* Code surface — fixed slice of viewport on mobile so the page
-              can scroll; flex-fill inside the desktop app shell */}
-      <Box
-        flex={{ base: "none", md: 1 }}
-        bg="workspace.background"
-        color="workspace.text"
-        h={{ base: "50dvh", md: "auto" }}
-        minH="0"
-      >
-        <Editor
-          height="100%"
-          value={codeValue}
-          onChange={handleCodeChange}
-          loading={
-            <Text color="mute" role="status">
-              Loading editor…
-            </Text>
-          }
-          language={LANGUAGES.find((l) => l.id === language)?.monaco}
-          onMount={OnMount}
-          options={{
-            minimap: { enabled: false },
-            fontFamily: "Geist Mono, monospace",
-            fontSize: 16,
-            lineNumbersMinChars: 3,
-            lineHeight: 24,
-            padding: { top: 16 },
-            scrollBeyondLastLine: false,
-            renderLineHighlight: "line",
-            automaticLayout: true,
-            cursorBlinking: "solid",
-            tabSize: 2,
-          }}
-        />
-      </Box>
-
-      {/* Output console */}
-      <Box
-        flexShrink={0}
-        h={{ base: "152px", md: "clamp(112px, 21dvh, 192px)" }}
-        bg="workspace.console"
-        color="workspace.text"
-        borderTop="1px solid"
-        borderColor="workspace.line"
-        display="flex"
-        flexDirection="column"
-        minH="0"
-      >
-        <Flex
-          align="center"
-          justify="space-between"
-          px="md"
-          py="xs"
-          borderBottom="1px solid"
-          borderColor="workspace.line"
-          flexShrink={0}
-        >
-          <HStack spacing="xs" minW="0">
-            <TerminalIcon />
-            <Text as="p" textStyle="workspaceLabel" color="mute">
-              Output
-            </Text>
-            {runBy && (
-              <Text
-                as="p"
-                textStyle="workspaceLabel"
-                color="faint"
-                noOfLines={1}
-              >
-                Run by {runBy}
-              </Text>
-            )}
-          </HStack>
-          <Text
-            role="status"
-            flexShrink={0}
-            as="p"
-            textStyle="workspaceLabel"
-            color={
-              running
-                ? "workspace.info"
-                : output?.timedOut
-                  ? "workspace.warning"
-                  : output
-                    ? output.code === 0
-                      ? "workspace.success"
-                      : "workspace.error"
-                    : "workspace.muted"
-            }
-          >
-            {running
-              ? "Running…"
-              : output?.timedOut
-                ? "Time limit"
-                : output
-                  ? output.code === 0
-                    ? "Success"
-                    : `Exit ${output.code}`
-                  : "Idle"}
-          </Text>
-        </Flex>
-        <Box
-          flex="1"
-          overflowY="auto"
-          minH="0"
-          px="md"
-          py="sm"
-          aria-live="polite"
-        >
-          {output || running ? (
-            <Box
-              className={output ? "run-result" : undefined}
-              as="pre"
-              textStyle="code"
-              fontSize="14px"
-              whiteSpace="pre-wrap"
-              wordBreak="break-word"
-              m="0"
-            >
-              {output?.stdout}
-              {output?.stderr && (
-                <Box as="span" color="workspace.error" display="block">
-                  {output.stderr}
-                </Box>
-              )}
-            </Box>
-          ) : (
-            <Text
-              as="p"
-              textStyle="code"
-              fontSize="14px"
-              color="workspace.muted"
-            >
-              Output appears here. Press Ctrl + Enter to run.
-            </Text>
-          )}
-        </Box>
-      </Box>
-    </Box>
+    <Editor
+      height="100%"
+      language={state.language}
+      value={state.code}
+      onMount={OnMount}
+      onChange={(code) => {
+        if (canEdit && code !== state.code) edit(code, state.language);
+      }}
+      options={{
+        readOnly: !canEdit,
+        minimap: { enabled: false },
+        automaticLayout: true,
+        fontSize: 15,
+        lineHeight: 24,
+        lineNumbersMinChars: 3,
+        padding: { top: 14 },
+        fontFamily: "Geist Mono, monospace",
+        wordWrap: "on",
+      }}
+    />
   );
-};
-
-export default CodingArea;
+}
+export { LANGUAGES };

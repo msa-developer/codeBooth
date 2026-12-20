@@ -11,3 +11,15 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: STREAM_API_KEY
+        sync: false
+      - key: STREAM_API_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: INNGEST_EVENT_KEY
+        sync: false
+      - key: INNGEST_SIGNING_KEY
+        sync: false
+      - key: RUNNER_URL
+        sync: false

@@ -1,156 +1,159 @@
+import { cpSync } from "node:fs";
+cpSync("node_modules/monaco-editor/min/vs", "public/monaco/vs", {
+  recursive: true,
+  force: true,
+});
 import { createServer } from "node:http";
 import next from "next";
-import { Server } from "socket.io";
-import { wipeEmptyRoom } from "./src/services/roomWipe.js";
-
-const dev = process.env.NODE_ENV !== "production";
-const port = Number(process.env.PORT || process.env.port || 5001);
-const server = createServer();
-const app = next({ dev, port, httpServer: server });
-const handle = app.getRequestHandler();
-
+import { WebSocketServer } from "ws";
+import { createRooms } from "./src/services/rooms.js";
+import {
+  authorize,
+  release,
+  close,
+  heartbeat,
+} from "./src/services/resources.js";
+const dev = process.env.NODE_ENV !== "production",
+  port = Number(process.env.PORT || 5001);
+const app = next({ dev, port });
 await app.prepare();
-
-server.on("request", (req, res) => handle(req, res));
-const io = new Server(server, {
-  cors: { origin: "*" },
-});
-
-const rooms = {};
-/* roomId -> Set of socket ids currently in voice (independent of `rooms`, so a
-   voice-join that races joinRoom is still recorded). */
-const voice = {};
-
-io.on("connection", (socket) => {
-  console.log("User connected:", socket.id);
-
-  socket.on("checkRoom", ({ roomId } = {}, ack) => {
-    const id = typeof roomId === "string" ? roomId.trim() : "";
-    const room = id ? rooms[id] : undefined;
-    if (typeof ack === "function") {
-      ack({ exists: Boolean(room), name: room?.name || "" });
+const handle = app.getRequestHandler(),
+  upgrade = app.getUpgradeHandler();
+const hub = createRooms({ release, close });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 650000 });
+const paths = [
+  "/api/rooms/status",
+  "/api/rooms/join",
+  "/api/rooms/leave",
+  "/api/stream/token",
+  "/api/run",
+];
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  if (!paths.includes(url.pathname)) return handle(req, res);
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Content-Type", "application/json");
+  function send(data, status = 200) {
+    res.writeHead(status);
+    res.end(JSON.stringify(data));
+  }
+  try {
+    if (req.method === "GET" && url.pathname === paths[0]) {
+      const room = hub.rooms.get(url.searchParams.get("roomId"));
+      return send({ exists: !!room, name: room?.name || "" });
     }
-  });
-
-  socket.on("joinRoom", ({ roomId, username, roomName }) => {
-    socket.join(roomId);
-
-    if (!rooms[roomId]) {
-      rooms[roomId] = { users: [], code: "", name: "" };
+    if (
+      req.method !== "POST" ||
+      !req.headers["content-type"]?.startsWith("application/json") ||
+      !sameOrigin(req)
+    )
+      return send({}, 403);
+    let raw = "";
+    req.setEncoding("utf8");
+    for await (const chunk of req) {
+      raw += chunk;
+      if (raw.length > 2048) return send({}, 413);
     }
-
-    const name = typeof roomName === "string" ? roomName.trim() : "";
-    if (name && !rooms[roomId].name) {
-      rooms[roomId].name = name;
+    const body = JSON.parse(raw);
+    if (url.pathname === paths[1]) {
+      const p = hub.join(body);
+      return p
+        ? send({ token: p.token })
+        : send(
+            {
+              error:
+                "Check your room name and ID. Fields must be 1–100 characters.",
+            },
+            409,
+          );
     }
-
-    const existingUser = rooms[roomId].users.find(
-      (u) => u.socketId === socket.id,
+    const p = hub.sessions.get(body.token);
+    if (!p) return send({}, 401);
+    if (url.pathname === paths[2]) {
+      hub.leave(p);
+      return send({});
+    }
+    if (!p.ws) return send({}, 403);
+    if (url.pathname === paths[3]) {
+      const auth = await authorize(p);
+      return hub.sessions.has(body.token) ? send(auth) : send({}, 401);
+    }
+    const ran = await hub.run(p, execute);
+    return send({ output: p.room.state.output }, ran ? 200 : 409);
+  } catch (e) {
+    send(
+      { error: "Request unavailable" },
+      e instanceof SyntaxError ? 400 : 503,
     );
-    if (!existingUser) {
-      rooms[roomId].users.push({
-        socketId: socket.id,
-        username,
-        muted: true,
-      });
-      socket.to(roomId).emit("userJoined", username);
-    } else if (existingUser.username !== username) {
-      existingUser.username = username;
-    }
-
-    socket.emit("codeUpdate", rooms[roomId].code);
-    socket.emit("roomUpdate", { name: rooms[roomId].name });
-    io.to(roomId).emit("userListUpdate", rooms[roomId].users);
-  });
-
-  socket.on("leaveRoom", ({ roomId }) => {
-    removeFromRoom(socket, roomId);
-  });
-
-  /* Voice chat: the server owns the per-room voice roster. Only the newcomer
-     offers, so N users joining at once can never glare with each other —
-     each pair settles on exactly one offer/answer. Relaying is still needed
-     for SDP/ICE between two specific sockets. */
-  socket.on("voice-join", ({ roomId }) => {
-    if (!voice[roomId]) voice[roomId] = new Set();
-    const existing = [...voice[roomId]];
-    voice[roomId].add(socket.id);
-    /* Tracked separately from `rooms` so it works even if this arrives
-       before "joinRoom" has created the room. */
-    socket.emit("voice-peers", existing);
-  });
-
-  socket.on("voice-signal", ({ roomId, to, data }) => {
-    if (typeof to === "string" && data) {
-      io.to(to).emit("voice-signal", { from: socket.id, data });
-    }
-  });
-
-  const leaveVoice = (socket, roomId) => {
-    const roster = voice[roomId];
-    if (roster?.delete(socket.id) && !roster.size) delete voice[roomId];
-  };
-
-  /* Single choke point for leaving: notify the room, then wipe it entirely when
-     the last user goes, so no roomId, name, or code is retained. */
-  const removeFromRoom = (socket, roomId) => {
-    const room = rooms[roomId];
-    const user = room?.users.find((u) => u.socketId === socket.id);
-    if (!user) return;
-
-    room.users = room.users.filter((u) => u.socketId !== socket.id);
-    socket.to(roomId).emit("userLeft", user.username);
-    io.to(roomId).emit("userListUpdate", room.users);
-    leaveVoice(socket, roomId);
-    socket.leave(roomId);
-
-    wipeEmptyRoom(rooms, roomId);
-  };
-
-  socket.on("voiceMute", ({ roomId, muted }) => {
-    const room = rooms[roomId];
-    const user = room?.users.find((u) => u.socketId === socket.id);
-    if (user) {
-      user.muted = !!muted;
-      io.to(roomId).emit("userListUpdate", room.users);
-    }
-  });
-
-  socket.on("codeChange", ({ roomId, code }) => {
-    if (rooms[roomId]) {
-      rooms[roomId].code = code;
-      socket.to(roomId).emit("codeUpdate", code);
-    }
-  });
-
-  /* Run output belongs to the room, not the clicker: relay to everyone. */
-  socket.on("runUpdate", ({ roomId, running, output }) => {
-    const room = rooms[roomId];
-    if (!room) return;
-    const user = room.users.find((u) => u.socketId === socket.id);
-    io.to(roomId).emit("runUpdate", {
-      running,
-      output,
-      by: user?.username || "",
+  }
+});
+function sameOrigin(req) {
+  return (
+    !req.headers.origin || new URL(req.headers.origin).host === req.headers.host
+  );
+}
+server.on("upgrade", (req, socket, head) => {
+  if (req.url !== "/collaboration") return upgrade(req, socket, head);
+  try {
+    if (!sameOrigin(req)) return socket.destroy();
+  } catch {
+    return socket.destroy();
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    const timer = setTimeout(() => ws.terminate(), 5000);
+    ws.on("error", () => ws.terminate());
+    ws.on("pong", () => (ws.waiting = false));
+    ws.once("message", (raw) => {
+      clearTimeout(timer);
+      const p = hub.sessions.get(raw.toString());
+      if (!p) return ws.close(4001);
+      hub.connect(p, ws);
     });
   });
-
-  socket.on("userTyping", ({ roomId, username }) => {
-    socket.to(roomId).emit("userTyping", username);
-  });
-
-  socket.on("userStoppedTyping", ({ roomId, username }) => {
-    socket.to(roomId).emit("userStoppedTyping", username);
-  });
-
-  socket.on("disconnect", () => {
-    for (const roomId in rooms) {
-      if (rooms[roomId].users.some((u) => u.socketId === socket.id)) {
-        removeFromRoom(socket, roomId);
-        break;
-      }
-    }
-  });
 });
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.waiting) ws.terminate();
+    else {
+      ws.waiting = true;
+      ws.ping();
+    }
+  }
+}, 10000).unref();
+setInterval(() => heartbeat([...hub.rooms.values()]), 30000).unref();
+server.listen(
+  port,
+  process.env.TRUSTED_LOCAL_RUN === "1" ? "127.0.0.1" : undefined,
+  () => console.log("Sync listening on", port),
+);
 
-server.listen(port, () => console.log(`Server running on port ${port}`));
+async function execute({ language, code }) {
+  if (process.env.RUNNER_URL) {
+    const response = await fetch(process.env.RUNNER_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({
+        language: language === "cpp" ? "c++" : language,
+        version: "*",
+        files: [{ content: code }],
+      }),
+    });
+    const { run, compile, message } = await response.json();
+    return (
+      run?.output || compile?.output || message || "Finished without output."
+    );
+  }
+  if (
+    process.env.TRUSTED_LOCAL_RUN === "1" &&
+    !process.env.STREAM_API_SECRET &&
+    !process.env.DATABASE_URL &&
+    !process.env.INNGEST_SIGNING_KEY &&
+    !process.env.INNGEST_EVENT_KEY
+  ) {
+    const { localRun } = await import("./src/services/localRun.js");
+    const result = await localRun({ language, code });
+    return result.stdout + result.stderr || "Finished without output.";
+  }
+  throw Error();
+}

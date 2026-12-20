@@ -31,7 +31,7 @@
 🔹 React 19 (Latest version)
 🔹 Chakra UI (Beautiful components)
 🔹 Monaco Editor (VS Code editor)
-🔹 Socket.io Client (Real-time communication)
+🔹 native WebSocket Client (Real-time communication)
 🔹 React Router (Navigation)
 🔹 Vite (Fast build tool)
 ```
@@ -39,7 +39,7 @@
 ### **Backend Technologies**
 ```
 🔹 Node.js + Express.js (Server)
-🔹 Socket.io (Real-time events)
+🔹 native WebSocket (Real-time events)
 🔹 CORS (Cross-origin support)
 🔹 dotenv (Environment config)
 ```
@@ -112,26 +112,12 @@
 ## 🔧 **Technical Implementation**
 
 ### **Real-Time Communication Flow**
-**\"Here's how the magic happens:\"**
 
-```
-1. 🔌 Client connects to Socket.io server
-2. 🏠 User joins room with ID and username
-3. 💾 Server stores room data in memory
-4. 📡 Code changes broadcast to all participants
-5. 👥 User management handles join/leave events
-```
-
-### **Key Socket Events**
-**\"The application uses these socket events:\"**
-
-| Event | Purpose | Flow |
-|-------|---------|------|
-| `joinRoom` | User joins collaboration | Client → Server → All |
-| `codeChange` | Editor updates | Client → Server → Others |
-| `userTyping` | Typing indicator | Client → Server → Others |
-| `userJoined` | New user notification | Server → All |
-| `userLeft` | Disconnect notification | Server → All |
+1. The browser exchanges the room ID, room name and display name for a temporary session.
+2. The browser opens a native WebSocket and authenticates with that session.
+3. The server sends a snapshot and checks editing control and revision numbers on every edit.
+4. Participants receive the shared code, language, presence and output.
+5. Stream handles calls and chat. The last departure starts permanent cleanup.
 
 ---
 
@@ -260,13 +246,13 @@ npm run build
 *\"Let me show you how it works. I'll create a new room, invite a collaborator, and demonstrate the real-time features including typing indicators and instant code synchronization.\"*
 
 ### **Technical Deep-dive (2 minutes)**
-*\"Under the hood, this uses React for the frontend, Node.js with Socket.io for real-time communication, and Monaco Editor for the professional coding experience. The architecture is designed for scalability and performance.\"*
+*\"Under the hood, this uses React for the frontend, Node.js with native WebSocket for real-time communication, and Monaco Editor for the professional coding experience. The architecture is designed for scalability and performance.\"*
 
 ### **Closing (30 seconds)**
 *\"This project showcases my full-stack development skills, real-time programming expertise, and ability to create production-ready applications that solve real-world problems.\"*
 
 ---
 
-*Built with ❤️ using React, Node.js, and Socket.io*
+*Built with ❤️ using React, Node.js, and native WebSocket*
 
 **Try it locally at `http://localhost:5001`.**

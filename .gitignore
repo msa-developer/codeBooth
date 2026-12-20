@@ -30,3 +30,4 @@ dist-ssr
 
 # LibreOffice lock files
 .~lock.*#
+/public/monaco/
