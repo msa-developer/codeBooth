@@ -39,6 +39,23 @@ npm run build
 npm start
 ```
 
+### Inngest and Stream
+
+With the app running, start the Inngest Dev Server in a second terminal:
+
+```bash
+npx --ignore-scripts=false inngest-cli@latest dev -u http://localhost:5001/api/inngest
+```
+
+Register background jobs in `src/app/api/inngest/route.js`. The Stream server
+client in `src/services/stream.server.js` uses `STREAM_API_KEY` and
+`STREAM_API_SECRET` for both Chat and Video. Inngest uses `INNGEST_EVENT_KEY`
+and `INNGEST_SIGNING_KEY` in production.
+
+Use dummy credentials for local checks. Isolate the code runner from the app
+and its secrets before configuring real Stream or Inngest credentials in an
+environment that runs other users' code.
+
 ## Tech stack
 
 Next.js, React, Socket.io, Monaco Editor, Chakra UI.
