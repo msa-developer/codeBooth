@@ -1,15 +1,17 @@
-import { createServer } from "http";
+import { createServer } from "node:http";
 import next from "next";
 import { Server } from "socket.io";
 import { wipeEmptyRoom } from "./src/services/roomWipe.js";
 
 const dev = process.env.NODE_ENV !== "production";
-const app = next({ dev });
+const port = Number(process.env.PORT || process.env.port || 5001);
+const server = createServer();
+const app = next({ dev, port, httpServer: server });
 const handle = app.getRequestHandler();
 
 await app.prepare();
 
-const server = createServer((req, res) => handle(req, res));
+server.on("request", (req, res) => handle(req, res));
 const io = new Server(server, {
   cors: { origin: "*" },
 });
@@ -151,5 +153,4 @@ io.on("connection", (socket) => {
   });
 });
 
-const PORT = process.env.PORT || process.env.port || 5001;
-server.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+server.listen(port, () => console.log(`Server running on port ${port}`));
