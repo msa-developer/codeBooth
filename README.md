@@ -58,6 +58,15 @@ Use dummy credentials for local checks. Isolate the code runner from the app
 and its secrets before configuring real Stream or Inngest credentials in an
 environment that runs other users' code.
 
+### Neon PostgreSQL
+
+Before adding real database credentials, isolate the code runner from the app
+and its secrets in any environment that runs other users' code.
+
+In your Neon project dashboard, open **Connect** and copy the connection string.
+Set it as `DATABASE_URL` in `.env.local`, then restart `npm run dev`. You can
+leave `DATABASE_URL` blank when running the app without a database.
+
 ## Tech stack
 
 Next.js, React, Socket.io, Monaco Editor, Chakra UI.
