@@ -617,6 +617,7 @@ const CodingArea = ({ setUsers }) => {
         >
           {output || running ? (
             <Box
+              className={output ? "run-result" : undefined}
               as="pre"
               textStyle="code"
               fontSize="14px"

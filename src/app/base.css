@@ -209,9 +209,6 @@ textarea {
 .workspace aside h1 {
   letter-spacing: -0.03em;
 }
-.workspace .chakra-button {
-  transition: none;
-}
 .home {
   color: var(--color-ink);
   background: var(--color-paper);
@@ -267,11 +264,23 @@ textarea {
   transform: translateX(-50%);
 }
 .links a {
+  position: relative;
   padding-block: var(--space-sm);
 }
-.links a:hover {
+.links a:is(:hover, :focus-visible) {
   color: var(--color-ink);
-  text-decoration: underline;
+}
+.links a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 8px;
+  height: 1px;
+  background: currentColor;
+  scale: 0 1;
+  transform-origin: left;
+}
+.links a:is(:hover, :focus-visible)::after {
+  scale: 1;
 }
 .pill {
   justify-content: center;
@@ -691,4 +700,58 @@ footer.bar {
 .workspace .monaco-editor .overflow-guard:focus-within {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: -24px 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.home) {
+    scroll-behavior: smooth;
+  }
+  .home header {
+    transition: margin-bottom var(--dur-short) var(--ease-out),
+      box-shadow var(--dur-short);
+  }
+  header .bar {
+    transition: height var(--dur-short) var(--ease-out);
+  }
+  .links a::after {
+    transition: scale var(--dur-short) var(--ease-out);
+  }
+  .pill,
+  .appearance button,
+  .workspace .chakra-button {
+    transition: background-color var(--dur-micro), color var(--dur-micro),
+      scale var(--dur-micro) var(--ease-out);
+  }
+  :is(.pill, .appearance button, .workspace .chakra-button):active:not(:disabled) {
+    scale: 0.97;
+  }
+  .workflow [role="tab"] {
+    transition: color var(--dur-short), border-color var(--dur-short);
+  }
+  .preview {
+    animation: settle var(--dur-long) var(--ease-out);
+  }
+  .stage picture,
+  .workspace .chakra-avatar,
+  .workspace .run-result {
+    animation: settle var(--dur-short) var(--ease-out);
+  }
+  @media (max-width: 767px) {
+    .home dialog[open],
+    .workspace aside {
+      animation: slide-in var(--dur-short) var(--ease-out);
+    }
+  }
 }
