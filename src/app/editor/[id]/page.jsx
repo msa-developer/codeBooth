@@ -10,7 +10,9 @@ const Collaborate = () => {
 
   return (
     <Flex
+      className="workspace"
       minH="100dvh"
+      h={{ base: "auto", md: "100dvh" }}
       direction={{ base: "column", md: "row" }}
       bg="canvas"
     >

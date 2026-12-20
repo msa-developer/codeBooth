@@ -1,37 +1,199 @@
 "use client";
 
-import {
-  Box,
-  Button,
-  Flex,
-  HStack,
-  Input,
-  Link,
-  Text,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
-import { useEffect, useState } from "react";
+import { useToast } from "@chakra-ui/react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import socket from "../services/socket";
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
+import Appearance from "../components/Appearance";
+import { SyncMark, MenuIcon, CloseIcon } from "../components/icons";
 
-const FEATURES = [
-  {
-    title: "Live sync",
-    body: "Every keystroke propagates to the room over WebSocket. No refresh, no merge conflicts.",
-  },
-  {
-    title: "Run it inline",
-    body: "JavaScript, Python, Java, and C++ compile and run from the editor. Output lands in the console below.",
-  },
-  {
-    title: "Nothing to install",
-    body: "Create a room, share the ID, start typing. The whole toolchain lives in the browser.",
-  },
+function Brand() {
+  return (
+    <a className="brand" href="#top">
+      <span className="brand-mark">
+        <SyncMark />
+      </span>
+      Sync
+    </a>
+  );
+}
+
+function Links({ onClick }) {
+  return (
+    <nav className="links" onClick={onClick}>
+      <a href="#features">Features</a>
+      <a href="#how-it-works">How it works</a>
+    </nav>
+  );
+}
+
+function Header({ create }) {
+  const drawer = useRef(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const scroll = () => setScrolled(window.scrollY > 0);
+    const desktop = matchMedia("(min-width: 768px)");
+    const close = () => drawer.current.close();
+    scroll();
+    window.addEventListener("scroll", scroll);
+    desktop.addEventListener("change", close);
+    return () => {
+      window.removeEventListener("scroll", scroll);
+      desktop.removeEventListener("change", close);
+    };
+  }, []);
+  return (
+    <header className={scrolled ? "scrolled" : ""}>
+      <div className="container bar">
+        <Brand />
+        <Links />
+        <Appearance />
+        <a href="#start" className="pill primary" onClick={create}>
+          Create room
+        </a>
+        <button
+          className="menu-button"
+          aria-label="Open menu"
+          aria-haspopup="dialog"
+          onClick={() => drawer.current.showModal()}
+        >
+          <MenuIcon />
+        </button>
+      </div>
+      <dialog
+        ref={drawer}
+        aria-label="Menu"
+        onClick={(e) => {
+          if (e.target === drawer.current) drawer.current.close();
+        }}
+      >
+        <div className="drawer">
+          <button
+            className="menu-button"
+            aria-label="Close menu"
+            onClick={() => drawer.current.close()}
+          >
+            <CloseIcon />
+          </button>
+          <Links onClick={() => drawer.current.close()} />
+          <Appearance />
+        </div>
+      </dialog>
+    </header>
+  );
+}
+
+function Capture({ name, alt = "", hero = false }) {
+  return ["light", "dark"].map((mode) => (
+    <picture key={mode} className={mode}>
+      {hero && (
+        <source
+          media="(max-width: 680px)"
+          srcSet={`/previews/mobile-${mode}.png`}
+        />
+      )}
+      <img
+        src={`/previews/${name}-${mode}.png`}
+        alt={alt}
+        loading={hero ? "eager" : "lazy"}
+      />
+    </picture>
+  ));
+}
+
+const features = [
+  [
+    "edit",
+    "Edit together",
+    "See each other’s changes as you type, down to the last bracket.",
+  ],
+  [
+    "output",
+    "Run in the room",
+    "Run JavaScript, Python, Java, or C++ and see the same output as your teammate.",
+  ],
+  [
+    "voice",
+    "Talk while you code",
+    "Unmute your microphone beside your name to talk through a change.",
+  ],
 ];
 
+const steps = [
+  [
+    "setup",
+    "Create a room",
+    "Generate an ID, name your room, and enter your name.",
+  ],
+  [
+    "invite",
+    "Invite a teammate",
+    "Copy the room ID and send it with the exact room name.",
+  ],
+  [
+    "run",
+    "Edit and run together",
+    "Choose a language and press Run to share the result.",
+  ],
+];
+
+function Workflow() {
+  const [index, setIndex] = useState(0);
+  function move(event) {
+    const next = {
+      ArrowRight: (index + 1) % steps.length,
+      ArrowDown: (index + 1) % steps.length,
+      ArrowLeft: (index + steps.length - 1) % steps.length,
+      ArrowUp: (index + steps.length - 1) % steps.length,
+      Home: 0,
+      End: steps.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setIndex(next);
+    event.currentTarget.children[next].focus();
+  }
+  return (
+    <section id="how-it-works" className="band workflow">
+      <div>
+        <h2>How it works</h2>
+        <div
+          role="tablist"
+          aria-label="Room setup"
+          aria-orientation="vertical"
+          onKeyDown={move}
+        >
+          {steps.map(([name, title], i) => (
+            <button
+              role="tab"
+              key={name}
+              id={name + "-tab"}
+              aria-selected={i === index}
+              aria-controls="instruction"
+              tabIndex={index === i ? 0 : -1}
+              onClick={() => setIndex(i)}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        id="instruction"
+        role="tabpanel"
+        aria-labelledby={steps[index][0] + "-tab"}
+        tabIndex={0}
+      >
+        <p>{steps[index][2]}</p>
+        <div className="stage">
+          <Capture name={steps[index][0]} />
+        </div>
+      </div>
+    </section>
+  );
+}
 const HomePage = () => {
   const toast = useToast();
   const [NewId, setNewId] = useState("");
@@ -43,17 +205,25 @@ const HomePage = () => {
   /* Ask the server whether this room ID exists (debounced while typing). */
   useEffect(() => {
     const id = NewId.trim();
-    if (!id) {
-      setRoomInfo(null);
-      return;
-    }
+    setRoomInfo(null);
+    if (!id) return;
+    let active = true;
     const timer = setTimeout(() => {
-      socket.emit("checkRoom", { roomId: id }, (info) => setRoomInfo(info));
+      socket.emit("checkRoom", { roomId: id }, (info) => {
+        if (active) setRoomInfo(info);
+      });
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [NewId]);
 
-  const action = classifyRoom({ roomId: NewId, roomName, serverRoom: roomInfo });
+  const action = classifyRoom({
+    roomId: NewId,
+    roomName,
+    serverRoom: roomInfo,
+  });
   const nameWrong = action === "nameMismatch";
 
   const CreateId = (e) => {
@@ -61,7 +231,8 @@ const HomePage = () => {
     setNewId(newRoomId());
   };
 
-  const JoinNow = () => {
+  const JoinNow = async (event) => {
+    event.preventDefault();
     if (!user.trim()) {
       toast({
         status: "error",
@@ -81,264 +252,155 @@ const HomePage = () => {
       });
       return;
     }
+    // Enter can beat the debounced lookup. Check before navigating in that case.
+    if (!roomInfo) {
+      const form = event.currentTarget;
+      const info = await socket
+        .timeout(3000)
+        .emitWithAck("checkRoom", { roomId: NewId.trim() })
+        .catch(() => null);
+      if (
+        !form.isConnected ||
+        form.elements["room-id"].value !== NewId ||
+        form.elements["room-name"].value !== roomName ||
+        form.elements.username.value !== user
+      )
+        return;
+      if (
+        info &&
+        classifyRoom({ roomId: NewId, roomName, serverRoom: info }) ===
+          "nameMismatch"
+      ) {
+        setRoomInfo(info);
+        return;
+      }
+    }
     sessionStorage.setItem("username", user.trim());
     sessionStorage.setItem("roomName", roomName.trim());
     nav.push(`/editor/${NewId.trim()}`);
   };
 
-  const handleEnter = (e) => {
-    if (e.code === "Enter") JoinNow();
-  };
+  const ready =
+    Boolean(user.trim()) && (action === "join" || action === "create");
 
-  const ready = (action === "join" || action === "create") && Boolean(user.trim());
-
+  function start(event, join = false) {
+    event.preventDefault();
+    if (!join && !NewId.trim()) CreateId();
+    if (location.hash !== "#start") history.pushState(null, "", "#start");
+    document.getElementById("start").scrollIntoView();
+    document
+      .getElementById(join ? "room-id" : "room-name")
+      .focus({ preventScroll: true });
+  }
   return (
-    <Box bg="canvas" minH="100dvh">
-      {/* Nav */}
-      <Flex
-        as="nav"
-        position="sticky"
-        top="0"
-        zIndex="10"
-        bg="canvas"
-        borderBottom="1px solid"
-        borderColor="hairline"
-        px={{ base: "md", lg: "lg" }}
-        py="sm"
-        align="center"
-        justify="space-between"
-      >
-        <HStack spacing="xs">
-          <Text as="span" textStyle="labelSm" color="ink" fontWeight="600">
-            Sync
-          </Text>
-        </HStack>
-        <HStack spacing="xs" display={{ base: "none", sm: "flex" }}>
-          <Link href="#features" textStyle="bodySm" color="body" px="sm" py="xs" _hover={{ color: "ink" }}>
-            Features
-          </Link>
-          <Link href="#start" textStyle="bodySm" color="body" px="sm" py="xs" _hover={{ color: "ink" }}>
-            Start
-          </Link>
-        </HStack>
-        <Button variant="primarySm" onClick={CreateId}>
-          Create room
-        </Button>
-      </Flex>
-
-      {/* Hero — mesh gradient is the only color on the page */}
-      <Box
-        id="start"
-        position="relative"
-        overflow="hidden"
-        px="md"
-        pt={{ base: "4xl", md: "section" }}
-        pb={{ base: "4xl", md: "4xl" }}
-      >
-        <Box
-          aria-hidden="true"
-          position="absolute"
-          inset="-10% -10% auto -10%"
-          h="640px"
-          animation="meshDrift 18s ease-in-out infinite"
-          background="
-            radial-gradient(38% 46% at 18% 32%, rgba(0,223,216,0.42), transparent 70%),
-            radial-gradient(42% 50% at 42% 24%, rgba(0,124,240,0.34), transparent 70%),
-            radial-gradient(40% 48% at 66% 36%, rgba(121,40,202,0.30), transparent 70%),
-            radial-gradient(36% 44% at 84% 26%, rgba(255,0,128,0.24), transparent 70%),
-            radial-gradient(34% 42% at 55% 58%, rgba(249,203,40,0.28), transparent 70%)"
-          filter="blur(40px)"
-          sx={{
-            maskImage:
-              "radial-gradient(120% 100% at 50% 20%, black 30%, transparent 100%)",
-            WebkitMaskImage:
-              "radial-gradient(120% 100% at 50% 20%, black 30%, transparent 100%)",
-          }}
-        />
-        <VStack
-          position="relative"
-          spacing="lg"
-          align="center"
-          textAlign="center"
-          maxW="820px"
-          mx="auto"
-          animation="fadeUp .5s ease-out both"
-        >
-          <Text as="h1" textStyle="displayXl" maxW="16ch">
-            Write code together, in real time.
-          </Text>
-          <Text as="p" textStyle="bodyLg" maxW="60ch">
-            Create a room, share the ID, and ship from one shared editor. Live
-            sync, multi-language runs, zero setup.
-          </Text>
-
-          {/* Join panel */}
-          <Box
-            w={{ base: "100%", sm: "440px" }}
-            bg="elevated"
-            border="1px solid"
-            borderColor="hairline"
-            rounded="lg"
-            p="lg"
-            textAlign="left"
-            boxShadow="0 2px 2px rgba(0,0,0,0.04), 0 8px 16px -4px rgba(0,0,0,0.08)"
-          >
-            <VStack spacing="sm">
-              <Box w="full">
-                <Text as="label" htmlFor="room-id" textStyle="monoEyebrow" color="mute" display="block" mb="xs">
-                  Room ID
-                </Text>
-                <Input
-                  id="room-id"
-                  value={NewId}
-                  type="text"
-                  onChange={(e) => setNewId(e.target.value)}
-                  placeholder="Paste an ID or create a new room"
-                  autoComplete="off"
-                />
-              </Box>
-              <Box w="full">
-                <Text as="label" htmlFor="room-name" textStyle="monoEyebrow" color="mute" display="block" mb="xs">
-                  Room name
-                </Text>
-                <Input
-                  id="room-name"
-                  value={roomName}
-                  type="text"
-                  onChange={(e) => setRoomName(e.target.value)}
-                  placeholder="e.g. Sprint 12 pairing"
-                  autoComplete="off"
-                  isInvalid={nameWrong}
-                  aria-invalid={nameWrong}
-                  aria-describedby={nameWrong ? "room-name-error" : undefined}
-                  borderColor={nameWrong ? "errorDeep" : undefined}
-                  _hover={nameWrong ? { borderColor: "errorDeep" } : undefined}
-                  _focus={
-                    nameWrong
-                      ? {
-                          borderColor: "errorDeep",
-                          boxShadow: "0 0 0 3px rgba(238,0,0,0.15)",
-                          outline: "none",
-                        }
-                      : undefined
-                  }
-                />
-                {nameWrong && (
-                  <Text
-                    id="room-name-error"
-                    w="full"
-                    fontSize="13px"
-                    lineHeight="20px"
-                    color="errorDeep"
-                  >
-                    Wrong room name for this Room ID. The ID already exists —
-                    type the exact room name, or click New ID for a free one.
-                  </Text>
-                )}
-              </Box>
-              <Box w="full">
-                <Text as="label" htmlFor="username" textStyle="monoEyebrow" color="mute" display="block" mb="xs">
-                  Your name
-                </Text>
-                <Input
-                  id="username"
-                  value={user}
-                  type="text"
-                  onChange={(e) => setUser(e.target.value)}
-                  placeholder="How teammates see you"
-                  onKeyUp={handleEnter}
-                  autoComplete="off"
-                />
-              </Box>
-              <Flex w="full" gap="sm" pt="xs">
-                <Button variant="secondaryPill" flex="1" onClick={CreateId}>
-                  {NewId ? "New ID" : "Create room"}
-                </Button>
-                <Button variant="primaryPill" flex="1" isDisabled={!ready} onClick={JoinNow}>
-                  {action === "create" ? "Create room" : "Join room"}
-                </Button>
-              </Flex>
-              {action === "join" && (
-                <Text w="full" fontSize="13px" lineHeight="20px" color="mute">
-                  Room found. Ready to join.
-                </Text>
-              )}
-              {action === "create" && (
-                <Text w="full" fontSize="13px" lineHeight="20px" color="mute">
-                  New room. It will be created when you continue.
-                </Text>
-              )}
-            </VStack>
-          </Box>
-        </VStack>
-      </Box>
-
-
-      {/* Features — hairline card grid */}
-      <Box id="features" maxW="1200px" mx="auto" px="md" py={{ base: "3xl", md: "4xl" }}>
-        <Text as="h2" textStyle="headingLg" maxW="20ch" mb="xl">
-          An editor that behaves like a product, not a demo.
-        </Text>
-        <Flex gap="lg" direction={{ base: "column", md: "row" }}>
-          {FEATURES.map((f) => (
-            <Box
-              key={f.title}
-              flex="1"
-              bg="elevated"
-              border="1px solid"
-              borderColor="hairline"
-              rounded="md"
-              p="lg"
-              transition="border-color .15s ease"
-              _hover={{ borderColor: "#d4d4d4" }}
+    <div className="home" id="top">
+      <Header create={start} />
+      <main className="container">
+        <section className="hero">
+          <h1>Code together, in real time.</h1>
+          <p>Edit and run code in one shared browser workspace.</p>
+          <div className="actions">
+            <a className="pill primary" href="#start" onClick={start}>
+              Create room
+            </a>
+            <a
+              className="pill"
+              href="#start"
+              onClick={(event) => start(event, true)}
             >
-              <Text as="h3" textStyle="headingMd" mb="xs">
-                {f.title}
-              </Text>
-              <Text as="p" textStyle="bodySm" fontSize="14px" lineHeight="22px">
-                {f.body}
-              </Text>
-            </Box>
-          ))}
-        </Flex>
-      </Box>
-
-      {/* CTA band */}
-      <Box borderTop="1px solid" borderColor="hairline" px="md" py={{ base: "3xl", md: "4xl" }}>
-        <VStack spacing="md">
-          <Text as="h2" textStyle="headingLg" textAlign="center">
-            Start a room in one click.
-          </Text>
-          <Button variant="primaryPill" onClick={CreateId}>
-            Create room
-          </Button>
-        </VStack>
-      </Box>
-
-      {/* Footer */}
-      <Flex
-        as="footer"
-        borderTop="1px solid"
-        borderColor="hairline"
-        px={{ base: "md", lg: "lg" }}
-        py="3xl"
-        direction={{ base: "column", sm: "row" }}
-        align="center"
-        justify="space-between"
-        gap="sm"
-      >
-        <HStack spacing="xs">
-          <Text as="span" textStyle="labelSm" color="ink" fontWeight="600">
-            Sync
-          </Text>
-        </HStack>
-        <Text as="span" textStyle="bodySm" color="mute">
-          Built for pairs, teams, and interviews.
-        </Text>
-      </Flex>
-    </Box>
+              Join a room
+            </a>
+          </div>
+          <div className="preview">
+            <Capture
+              name="room"
+              hero
+              alt="Maya and Theo in Sync running a JavaScript loop that prints a greeting for each teammate."
+            />
+          </div>
+        </section>
+        <section className="band" id="features" aria-label="Features">
+          <h2>Inside a Sync room</h2>
+          <div className="features">
+            {features.map(([name, title, body]) => (
+              <article key={name}>
+                <div className="sample">
+                  <Capture name={name} />
+                </div>
+                <h3>{title}</h3>
+                <p>{body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <Workflow />
+        <section className="band setup" id="start">
+          <div>
+            <h2>Start a room</h2>
+            <p>
+              Generate a new ID or paste one from a teammate to join their room.
+            </p>
+          </div>
+          <form onSubmit={JoinNow}>
+            <div className="id-label">
+              <label htmlFor="room-id">Room ID</label>
+              <button type="button" onClick={CreateId}>
+                {NewId ? "New ID" : "Generate ID"}
+              </button>
+            </div>
+            <input
+              id="room-id"
+              type="text"
+              autoComplete="off"
+              placeholder="Paste or generate an ID"
+              value={NewId}
+              onChange={(e) => setNewId(e.target.value)}
+            />
+            <label htmlFor="room-name">Room name</label>
+            <input
+              id="room-name"
+              type="text"
+              autoComplete="off"
+              placeholder="e.g. Pair practice"
+              value={roomName}
+              onChange={(e) => setRoomName(e.target.value)}
+              aria-invalid={nameWrong}
+              aria-describedby={nameWrong ? "room-name-error" : undefined}
+            />
+            {nameWrong && (
+              <p role="alert" id="room-name-error">
+                Wrong room name for this ID. Enter the exact room name or
+                generate a new ID.
+              </p>
+            )}
+            <label htmlFor="username">Your name</label>
+            <input
+              id="username"
+              type="text"
+              autoComplete="off"
+              value={user}
+              onChange={(e) => setUser(e.target.value)}
+              placeholder="How teammates see you"
+            />
+            <button className="pill primary" type="submit" disabled={!ready}>
+              {action === "create" ? "Create room" : "Join room"}
+            </button>
+            <p role="status">
+              {action === "join"
+                ? "Room found. Ready to join."
+                : action === "create"
+                  ? "Your room will open when you continue."
+                  : ""}
+            </p>
+          </form>
+        </section>
+      </main>
+      <footer className="container bar">
+        <Brand />
+        <Links />
+        <Appearance />
+      </footer>
+    </div>
   );
 };
-
 export default HomePage;
-

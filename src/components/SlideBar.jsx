@@ -2,7 +2,6 @@
 
 import {
   Avatar,
-  AvatarBadge,
   Box,
   Button,
   Flex,
@@ -14,11 +13,19 @@ import {
   useToast,
 } from "@chakra-ui/react";
 import { useRouter, useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Appearance from "./Appearance";
 import socket from "../services/socket";
 import useVoice from "../services/useVoice";
 import { getRoomName, getUsername } from "../services/username";
-import { CopyIcon, MenuIcon, CloseIcon, MicIcon, MicOffIcon } from "./icons";
+import {
+  SyncMark,
+  CopyIcon,
+  MenuIcon,
+  CloseIcon,
+  MicIcon,
+  MicOffIcon,
+} from "./icons";
 
 const SlideBar = ({ data }) => {
   const nav = useRouter();
@@ -26,6 +33,22 @@ const SlideBar = ({ data }) => {
   const [username, setUsername] = useState("Anonymous");
   const [roomName, setRoomName] = useState("");
   const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  const closeButton = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const desktop = matchMedia("(min-width: 768px)");
+    const close = () => setOpen(false);
+    const main = document.querySelector(".workspace main");
+    main.inert = true;
+    closeButton.current.focus();
+    desktop.addEventListener("change", close);
+    return () => {
+      desktop.removeEventListener("change", close);
+      main.inert = false;
+      trigger.current?.focus();
+    };
+  }, [open]);
   const { muted, toggle, error, blocked } = useVoice(roomId);
   const toast = useToast();
 
@@ -42,7 +65,12 @@ const SlideBar = ({ data }) => {
 
   useEffect(() => {
     if (error) {
-      toast({ title: error, status: "error", duration: 5000, isClosable: true });
+      toast({
+        title: error,
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
     }
   }, [error, toast]);
 
@@ -66,8 +94,13 @@ const SlideBar = ({ data }) => {
     return () => document.removeEventListener("click", resume);
   }, [blocked, toast]);
 
-  const copyRoomId = () => {
-    navigator.clipboard.writeText(roomId);
+  const copyRoomId = async () => {
+    try {
+      await navigator.clipboard.writeText(roomId);
+    } catch {
+      window.prompt("Copy room ID", roomId);
+      return;
+    }
     toast({ title: "Room ID copied", status: "success", duration: 2000 });
   };
 
@@ -81,6 +114,7 @@ const SlideBar = ({ data }) => {
       {/* Mobile: collapsed bar with a button that opens the full slide bar */}
       <HStack
         display={{ base: "flex", md: "none" }}
+        inert={open}
         w="full"
         spacing="xs"
         px="md"
@@ -91,6 +125,8 @@ const SlideBar = ({ data }) => {
         flexShrink={0}
       >
         <IconButton
+          ref={trigger}
+          aria-expanded={open}
           aria-label="Open slide bar"
           title="Open slide bar"
           icon={<MenuIcon />}
@@ -100,8 +136,8 @@ const SlideBar = ({ data }) => {
           color="ink"
           _hover={{ bg: "hairlineSoft" }}
         />
-        <HStack spacing={-1}>
-          {data.slice(0, 4).map((user) => (
+        <HStack spacing={-1} flex="1">
+          {data.slice(0, 2).map((user) => (
             <Avatar
               key={user.socketId}
               name={user.username}
@@ -139,13 +175,16 @@ const SlideBar = ({ data }) => {
 
       <Box
         as="aside"
-        w={{ base: "full", md: "280px" }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+        }}
+        w={{ base: "full", md: "232px", xl: "256px" }}
         flexShrink={0}
         bg="canvas"
         borderRight="1px solid"
         borderColor="hairline"
-        px={{ base: "md", md: "lg" }}
-        py={{ base: "md", md: "lg" }}
+        px="md"
+        py="sm"
         display={{ base: open ? "flex" : "none", md: "flex" }}
         flexDirection="column"
         gap="md"
@@ -155,147 +194,158 @@ const SlideBar = ({ data }) => {
         inset={{ base: open ? 0 : "auto", md: "auto" }}
         zIndex={20}
       >
-      {/* Room identity — close button collapses the slide bar on mobile */}
-      <Box minW={0}>
-        <HStack justify="space-between" align="center" mb="xs">
-          <Text as="p" textStyle="monoEyebrow" color="mute">
-            Room
-          </Text>
-          <IconButton
-            aria-label="Close slide bar"
-            title="Close slide bar"
-            icon={<CloseIcon />}
-            onClick={() => setOpen(false)}
-            size="sm"
-            variant="ghost"
-            color="ink"
-            display={{ base: "flex", md: "none" }}
-            _hover={{ bg: "hairlineSoft" }}
-          />
-        </HStack>
-        <Text
-          as="p"
-          textStyle="labelSm"
-          fontWeight="600"
-          color="ink"
-          noOfLines={1}
-        >
-          {roomName || "Untitled room"}
-        </Text>
-        <Button
-          variant="ghostSm"
-          size="sm"
-          w="full"
-          mt="sm"
-          leftIcon={<CopyIcon />}
-          onClick={copyRoomId}
-        >
-          Copy room ID
-        </Button>
-      </Box>
-
-      {/* Connected users */}
-      <Flex
-        direction="column"
-        minH="0"
-        flex="1"
-      >
-        <HStack justify="space-between" mb="xs">
-          <Text as="p" textStyle="monoEyebrow" color="mute">
-            Connected
-          </Text>
+        {/* Room identity — close button collapses the slide bar on mobile */}
+        <Box minW={0} pb="md" borderBottom="1px solid" borderColor="hairline">
+          <HStack justify="space-between" align="center" mb="lg">
+            <HStack
+              as="button"
+              aria-label="Back to home"
+              onClick={leaveRoom}
+              spacing="xs"
+            >
+              <Box className="brand-mark">
+                <SyncMark />
+              </Box>
+              <Text as="span" fontSize="20px" fontWeight="600">
+                Sync
+              </Text>
+            </HStack>
+            <Box display={{ base: "none", md: "block" }}>
+              <Appearance />
+            </Box>
+            <IconButton
+              ref={closeButton}
+              aria-label="Close slide bar"
+              title="Close slide bar"
+              icon={<CloseIcon />}
+              onClick={() => setOpen(false)}
+              size="sm"
+              variant="ghost"
+              color="ink"
+              display={{ base: "flex", md: "none" }}
+              _hover={{ bg: "hairlineSoft" }}
+            />
+          </HStack>
           <Text
-            as="span"
-            fontFamily="mono"
-            fontSize="12px"
+            as="h1"
+            fontSize="20px"
+            lineHeight="1.25"
+            fontWeight="600"
             color="ink"
-            bg="hairlineSoft"
-            border="1px solid"
-            borderColor="hairline"
-            rounded="pill"
-            px="xs"
+            noOfLines={1}
           >
-            {data.length}
+            {roomName || "Untitled room"}
           </Text>
-        </HStack>
-        <VStack
-          w="full"
-          flex="1"
-          overflowY="auto"
-          align="stretch"
-          spacing="xs"
-          minH="0"
-        >
-          {data.length === 0 ? (
-            <Text as="p" textStyle="bodySm" color="faint">
-              You are alone in this room. Share the ID to invite others.
-            </Text>
-          ) : (
-            data.map((user) => {
-              const isSelf = user.socketId === socket.id;
-              const isMuted = isSelf ? muted : user.muted !== false;
-              return (
-                <HStack
-                  key={user.socketId}
-                  spacing="sm"
-                  p="xs"
-                  rounded="sm"
-                  border="1px solid"
-                  borderColor="hairline"
-                  bg="elevated"
-                >
-                  <Avatar name={user.username} size="xs">
-                    <AvatarBadge boxSize="0.6em" bg="#0070f3" />
-                  </Avatar>
-                  <Text
-                    as="span"
-                    textStyle="labelSm"
-                    color="ink"
-                    noOfLines={1}
-                    flex="1"
-                  >
-                    {user.username}
-                    {isSelf ? (
-                      <Text as="span" color="mute" fontWeight="400">
-                        {" "}
-                        (you)
-                      </Text>
-                    ) : null}
-                  </Text>
-                  {isSelf ? (
-                    <IconButton
-                      aria-label={
-                        muted ? "Unmute microphone" : "Mute microphone"
-                      }
-                      title={muted ? "Unmute microphone" : "Mute microphone"}
-                      icon={muted ? <MicOffIcon /> : <MicIcon />}
-                      onClick={toggle}
-                      size="sm"
-                      variant="ghost"
-                      h="24px"
-                      w="24px"
-                      minW="24px"
-                      color={muted ? "faint" : "link"}
-                      borderRadius="sm"
-                      _hover={{ bg: "hairlineSoft" }}
-                    />
-                  ) : (
-                    <Icon
-                      as={isMuted ? MicOffIcon : MicIcon}
-                      color={isMuted ? "faint" : "link"}
-                      aria-label={isMuted ? "Muted" : "Unmuted"}
-                    />
-                  )}
-                </HStack>
-              );
-            })
-          )}
-        </VStack>
-      </Flex>
+          <Button
+            variant="ghostSm"
+            size="sm"
+            w="full"
+            mt="sm"
+            leftIcon={<CopyIcon />}
+            onClick={copyRoomId}
+          >
+            Copy room ID
+          </Button>
+        </Box>
 
-      <Button variant="dangerSm" w="full" mt="md" onClick={leaveRoom}>
-        Leave room
-      </Button>
+        {/* Participants */}
+        <Flex direction="column" minH="120px" flex="1">
+          <HStack justify="space-between" mb="xs">
+            <Text as="p" textStyle="workspaceLabel" color="mute">
+              Participants
+            </Text>
+            <Text
+              as="span"
+              fontFamily="mono"
+              fontSize="12px"
+              color="ink"
+              bg="hairlineSoft"
+              border="1px solid"
+              borderColor="hairline"
+              rounded="pill"
+              px="xs"
+            >
+              {data.length}
+            </Text>
+          </HStack>
+          <VStack
+            w="full"
+            flex="1"
+            overflowY="auto"
+            align="stretch"
+            spacing="xs"
+            minH="0"
+          >
+            {data.length === 0 ? (
+              <Text as="p" textStyle="bodySm" color="faint">
+                You are alone in this room. Share the ID to invite others.
+              </Text>
+            ) : (
+              data.map((user) => {
+                const isSelf = user.socketId === socket.id;
+                const isMuted = isSelf ? muted : user.muted !== false;
+                return (
+                  <HStack
+                    key={user.socketId}
+                    spacing="xs"
+                    py="xs"
+                    px="xxs"
+                    rounded="sm"
+                  >
+                    <Avatar name={user.username} size="sm" />
+                    <Text
+                      as="span"
+                      title={user.username}
+                      textStyle="labelSm"
+                      color="ink"
+                      noOfLines={1}
+                      flex="1"
+                    >
+                      {user.username}
+                      {isSelf ? (
+                        <Text as="span" color="mute" fontWeight="400">
+                          {" "}
+                          (you)
+                        </Text>
+                      ) : null}
+                    </Text>
+                    {isSelf ? (
+                      <IconButton
+                        aria-label={
+                          muted ? "Unmute microphone" : "Mute microphone"
+                        }
+                        title={muted ? "Unmute microphone" : "Mute microphone"}
+                        icon={muted ? <MicOffIcon /> : <MicIcon />}
+                        onClick={toggle}
+                        size="sm"
+                        variant="ghost"
+                        h="24px"
+                        w="24px"
+                        minW="24px"
+                        color={muted ? "faint" : "link"}
+                        borderRadius="sm"
+                        _hover={{ bg: "hairlineSoft" }}
+                      />
+                    ) : (
+                      <Icon
+                        as={isMuted ? MicOffIcon : MicIcon}
+                        color={isMuted ? "faint" : "link"}
+                        aria-label={isMuted ? "Muted" : "Unmuted"}
+                      />
+                    )}
+                  </HStack>
+                );
+              })
+            )}
+          </VStack>
+        </Flex>
+
+        <Box display={{ base: "block", md: "none" }}>
+          <Appearance />
+        </Box>
+        <Button variant="dangerSm" w="full" mt="md" onClick={leaveRoom}>
+          Leave room
+        </Button>
       </Box>
     </>
   );

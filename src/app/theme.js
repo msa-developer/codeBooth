@@ -3,28 +3,32 @@ import { extendTheme } from "@chakra-ui/react";
 /* Geist system from DESIGN.md — ink on near-white canvas, hairline borders. */
 const theme = extendTheme({
   colors: {
-    canvas: "#fafafa",
-    elevated: "#ffffff",
-    hairline: "#ebebeb",
-    hairlineSoft: "#f2f2f2",
-    ink: "#171717",
-    body: "#4d4d4d",
-    mute: "#8f8f8f",
-    faint: "#a1a1a1",
-    link: "#0070f3",
-    linkDeep: "#0761d1",
-    linkSoft: "#d3e5ff",
-    error: "#ee0000",
-    errorDeep: "#c50000",
-    warning: "#f5a623",
-    warningSoft: "#ffefcf",
-    warningDeep: "#ab570a",
-    violet: "#7928ca",
-    magenta: "#eb367f",
+    canvas: "var(--color-paper)",
+    elevated: "var(--color-paper-2)",
+    hairline: "var(--color-rule)",
+    hairlineSoft: "var(--color-paper-3)",
+    ink: "var(--color-ink)",
+    body: "var(--color-ink-2)",
+    mute: "var(--color-muted)",
+    faint: "var(--color-muted)",
+    link: "var(--color-accent)",
+    errorDeep: "var(--color-error)",
+    workspace: {
+      background: "var(--color-paper-2)",
+      console: "var(--color-paper)",
+      line: "var(--color-rule)",
+      text: "var(--color-ink)",
+      muted: "var(--color-muted)",
+      success: "var(--color-success)",
+      warning: "var(--color-warning)",
+      error: "var(--color-error)",
+      info: "var(--color-accent)",
+    },
   },
   fonts: {
-    sans: "Geist, Inter, Arial, sans-serif",
-    mono: "'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+    body: "var(--font-body)",
+    sans: "var(--font-body)",
+    mono: "var(--font-mono)",
   },
   space: {
     xxs: "4px",
@@ -39,16 +43,6 @@ const theme = extendTheme({
     section: "128px",
   },
   radii: { sm: "6px", md: "12px", lg: "16px", pill: "100px" },
-  keyframes: {
-    meshDrift: {
-      "0%, 100%": { transform: "translate3d(0, 0, 0) scale(1)" },
-      "50%": { transform: "translate3d(-3%, 4%, 0) scale(1.08)" },
-    },
-    fadeUp: {
-      from: { opacity: "0", transform: "translateY(12px)" },
-      to: { opacity: "1", transform: "translateY(0)" },
-    },
-  },
   fontSizes: {
     xs: "12px",
     sm: "14px",
@@ -89,13 +83,11 @@ const theme = extendTheme({
       lineHeight: "20px",
       letterSpacing: "-0.01em",
     },
-    monoEyebrow: {
-      fontFamily: "mono",
+    workspaceLabel: {
+      fontFamily: "sans",
       fontSize: "12px",
       fontWeight: "500",
       lineHeight: "16px",
-      letterSpacing: "0.06em",
-      textTransform: "uppercase",
     },
     bodyLg: {
       fontFamily: "sans",
@@ -112,44 +104,23 @@ const theme = extendTheme({
       baseStyle: {
         fontWeight: "500",
         borderRadius: "sm",
-        transition: "background .15s ease, border-color .15s ease, color .15s ease",
+        _focusVisible: {
+          outline: "2px solid var(--color-focus)",
+          outlineOffset: "2px",
+          boxShadow: "none",
+        },
       },
       variants: {
-        /* Marketing pill — landing CTAs only */
-        primaryPill: {
-          bg: "ink",
-          color: "white",
-          borderRadius: "pill",
-          fontSize: "16px",
-          px: "14px",
-          h: "44px",
-          _hover: { bg: "#333333" },
-          _active: { bg: "#000000" },
-          _disabled: { bg: "#a1a1a1", opacity: 1, cursor: "not-allowed" },
-        },
-        secondaryPill: {
-          bg: "elevated",
-          color: "ink",
-          border: "1px solid",
-          borderColor: "hairline",
-          borderRadius: "pill",
-          fontSize: "16px",
-          px: "14px",
-          h: "44px",
-          _hover: { bg: "hairline", borderColor: "#d4d4d4" },
-          _active: { bg: "#e0e0e0" },
-        },
-        /* App / nav chrome — 6px square */
         primarySm: {
           bg: "ink",
-          color: "white",
+          color: "canvas",
           borderRadius: "sm",
           fontSize: "14px",
           h: "32px",
           px: "12px",
-          _hover: { bg: "#333333" },
-          _active: { bg: "#000000" },
-          _disabled: { bg: "#a1a1a1", opacity: 1, cursor: "not-allowed" },
+          _hover: { bg: "var(--color-ink-hover)" },
+          _active: { bg: "ink" },
+          _disabled: { bg: "mute", opacity: 1, cursor: "not-allowed" },
         },
         ghostSm: {
           bg: "elevated",
@@ -160,7 +131,7 @@ const theme = extendTheme({
           fontSize: "14px",
           h: "32px",
           px: "12px",
-          _hover: { bg: "hairlineSoft", borderColor: "#d4d4d4" },
+          _hover: { bg: "hairlineSoft", borderColor: "mute" },
           _active: { bg: "hairline" },
         },
         dangerSm: {
@@ -172,67 +143,11 @@ const theme = extendTheme({
           fontSize: "14px",
           h: "32px",
           px: "12px",
-          _hover: { bg: "#fff5f5", borderColor: "#fbc4c4" },
+          _hover: { bg: "hairlineSoft", borderColor: "errorDeep" },
         },
-      },
-    },
-    Input: {
-      variants: {
-        hairline: {
-          field: {
-            bg: "elevated",
-            color: "ink",
-            border: "1px solid",
-            borderColor: "hairline",
-            borderRadius: "sm",
-            /* 16px on mobile: below that iOS zooms into the field on focus */
-            fontSize: { base: "16px", md: "14px" },
-            _placeholder: { color: "faint" },
-            _hover: { borderColor: "#d4d4d4" },
-            _focus: { borderColor: "link", boxShadow: "0 0 0 3px #d3e5ff", outline: "none" },
-          },
-        },
-      },
-      defaultProps: { variant: "hairline" },
-    },
-    Toast: {
-      baseStyle: {
-        container: {
-          bg: "elevated",
-          border: "1px solid",
-          borderColor: "hairline",
-          borderRadius: "md",
-          color: "ink",
-          boxShadow: "0 2px 2px rgba(0,0,0,0.04), 0 8px 16px -4px rgba(0,0,0,0.08)",
-        },
-        description: { color: "body", fontSize: "14px" },
-        title: { color: "ink", fontWeight: "600" },
       },
     },
   },
-  styles: {
-    global: {
-      "@media (prefers-reduced-motion: reduce)": {
-        "*, *::before, *::after": {
-          animationDuration: "0.01ms !important",
-          transitionDuration: "0.01ms !important",
-        },
-      },
-      body: { bg: "canvas", color: "ink" },
-      "::selection": { bg: "#d3e5ff", color: "ink" },
-      "*": { scrollbarWidth: "thin", scrollbarColor: "#d4d4d4 transparent" },
-      "*::-webkit-scrollbar": { width: "10px", height: "10px" },
-      "*::-webkit-scrollbar-thumb": {
-        background: "#d4d4d4",
-        borderRadius: "100px",
-        border: "3px solid transparent",
-        backgroundClip: "padding-box",
-      },
-      "*::-webkit-scrollbar-track": { background: "transparent" },
-      a: { color: "link", textDecorationColor: "#d3e5ff" },
-      "a:hover": { textDecorationColor: "currentColor" },
-    },
-  },
+  styles: { global: { body: { bg: "canvas", color: "ink" } } },
 });
-
 export default theme;

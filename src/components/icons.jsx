@@ -77,3 +77,45 @@ export const CloseIcon = (props) => (
     <path d="M4 4l8 8M12 4l-8 8" />
   </svg>
 );
+
+export const SyncMark = (props) => (
+  <svg {...svgProps} {...props}>
+    <path d="M2 6h8.5L8 3.5M14 10H5.5L8 12.5" />
+  </svg>
+);
+
+export const CodeIcon = (props) => (
+  <svg {...svgProps} {...props}>
+    <path d="m5 4-4 4 4 4m6-8 4 4-4 4" />
+  </svg>
+);
+
+export const TerminalIcon = (props) => (
+  <svg {...svgProps} {...props}>
+    <path d="m2 4 4 4-4 4m6 0h6" />
+  </svg>
+);
+
+export const LinkIcon = (props) => (
+  <svg {...svgProps} {...props}>
+    <path d="M6.5 10.5 9.5 7.5M5 8l-2 2a2.1 2.1 0 0 0 3 3l2-2m0-6 2-2a2.1 2.1 0 0 1 3 3l-2 2" />
+  </svg>
+);
+
+export const MonitorIcon = () => (
+  <svg {...svgProps}>
+    <rect x="1" y="2" width="14" height="10" rx="2" />
+    <path d="M8 12v2m-3 0h6" />
+  </svg>
+);
+export const SunIcon = () => (
+  <svg {...svgProps}>
+    <circle cx="8" cy="8" r="3" />
+    <path d="M8 1v1m0 12v1M1 8h1m12 0h1M3 3l1 1m8 8 1 1M3 13l1-1m8-8 1-1" />
+  </svg>
+);
+export const MoonIcon = () => (
+  <svg {...svgProps}>
+    <path d="M14 10A6.4 6.4 0 0 1 6 2a6.4 6.4 0 1 0 8 8Z" />
+  </svg>
+);
