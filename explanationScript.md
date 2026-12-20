@@ -1,13 +1,13 @@
-# 🎯 **Real-Time Collaborative Code Editor - Explanation Script**
+# 🎯 **Sync - Explanation Script**
 
 ---
 
 ## 🌟 **Project Introduction**
 
-> **\"Hello! Today I'll walk you through my Real-Time Collaborative Code Editor - a modern web application that allows multiple developers to code together in real-time, just like Google Docs but for programming!\"**
+> **\"Hello! Today I'll walk you through Sync, a web app that lets multiple developers code together in real time.\"**
 
 ### 🔗 **Live Demo**
-**Website**: [https://real-time-collaboration-dusky.vercel.app](https://real-time-collaboration-dusky.vercel.app)
+**Production domain target**: `sync.in`
 
 ---
 
@@ -254,7 +254,7 @@ npm run build
 ## 🎤 **Demo Script Tips**
 
 ### **Opening (30 seconds)**
-*\"Hi! I'm excited to show you my Real-Time Collaborative Code Editor. This is a web application that allows multiple developers to code together in real-time, solving the common problem of remote collaboration.\"*
+*\"Hi! I'm excited to show you Sync, a web app for coding together in real time.\"*
 
 ### **Live Demo (2-3 minutes)**
 *\"Let me show you how it works. I'll create a new room, invite a collaborator, and demonstrate the real-time features including typing indicators and instant code synchronization.\"*
@@ -269,4 +269,4 @@ npm run build
 
 *Built with ❤️ using React, Node.js, and Socket.io*
 
-**🔗 Try it yourself: [https://real-time-collaboration-dusky.vercel.app](https://real-time-collaboration-dusky.vercel.app)**"
+**Try it locally at `http://localhost:5001`.**

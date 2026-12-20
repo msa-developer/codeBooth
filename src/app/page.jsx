@@ -110,7 +110,7 @@ const HomePage = () => {
       >
         <HStack spacing="xs">
           <Text as="span" textStyle="labelSm" color="ink" fontWeight="600">
-            Realtime
+            Sync
           </Text>
         </HStack>
         <HStack spacing="xs" display={{ base: "none", sm: "flex" }}>
@@ -329,7 +329,7 @@ const HomePage = () => {
       >
         <HStack spacing="xs">
           <Text as="span" textStyle="labelSm" color="ink" fontWeight="600">
-            Realtime
+            Sync
           </Text>
         </HStack>
         <Text as="span" textStyle="bodySm" color="mute">

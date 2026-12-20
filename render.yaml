@@ -6,6 +6,8 @@ services:
     dockerContext: .
     plan: free
     healthCheckPath: /
+    domains:
+      - sync.in
     envVars:
       - key: NODE_ENV
         value: production

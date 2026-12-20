@@ -1,7 +1,7 @@
 import Providers from "./providers";
 
 export const metadata = {
-  title: "Realtime Collaboration — Live Code Rooms",
+  title: "Sync",
   description:
     "Create a room, share the ID, and write code together in real time. Live cursor sync, multi-language runs, zero setup.",
 };

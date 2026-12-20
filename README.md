@@ -1,4 +1,6 @@
-# RealTime Collaboration — Code Together
+# Sync
+
+Production domain target: `sync.in`.
 
 A simple real-time code editor where multiple people can join one room and write, run, and discuss code together — like Google Docs, but for code.
 
