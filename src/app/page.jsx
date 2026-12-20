@@ -188,7 +188,7 @@ function Workflow() {
       >
         <p>{steps[index][2]}</p>
         <div className="stage">
-          <Capture name={steps[index][0]} />
+          <Capture key={index} name={steps[index][0]} />
         </div>
       </div>
     </section>
