@@ -2,8 +2,8 @@
 
 import { Flex } from "@chakra-ui/react";
 import { useState } from "react";
-import SlideBar from "../../../components/SlideBar";
-import CodingArea from "../../../components/CodingArea";
+import SlideBar from "@/components/SlideBar";
+import CodingArea from "@/components/CodingArea";
 
 const Collaborate = () => {
   const [data, setData] = useState([]);
