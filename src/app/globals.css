@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -49,17 +48,9 @@
   --tracking-band: -0.045em;
   --tracking-step: -0.025em;
   --tracking-feature: -0.03em;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --animate-settle: settle 420ms var(--ease-out);
   --color-connected: #17ae73;
   --color-call-exit: #dc4545;
 
-  @keyframes settle {
-    from {
-      opacity: 0;
-      translate: 0 6px;
-    }
-  }
 }
 
 @theme inline {

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,11 @@ import {
 } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { gsap, useMotion } from "@/lib/motion";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Users,
+  Check,
   Copy,
   LogOut,
   Play,
@@ -34,6 +37,7 @@ const bar =
   "flex h-13.5 shrink-0 items-center justify-between gap-0.75 border-b px-1.75 font-semibold room:gap-2.5 room:px-3.5";
 const chrome =
   "flex shrink-0 items-center gap-1 bg-background p-1.5 room:gap-2.5 room:px-4.5 room:py-2.5";
+const copyIcon = "col-start-1 row-start-1";
 const Communication = dynamic(() => import("@/components/Communication"), {
   ssr: false,
 });
@@ -58,6 +62,43 @@ export default function Workspace() {
     [unread, count] = useState(0),
     [emoji, pick] = useState(false),
     [height, resize] = useState(155);
+  const [copiedId, setCopiedId] = useState(null);
+  const copyTimer = useRef(null);
+  const copyIcons = useRef(null);
+  const reactions = useRef(null);
+  const copied = copiedId === id;
+
+  useMotion(() => {
+    if (!copyIcons.current) return;
+    const [copy, check] = copyIcons.current.children;
+    const incoming = copied ? check : copy;
+    const outgoing = copied ? copy : check;
+    const timing = { duration: 0.17, ease: "power2.out", clearProps: "opacity,transform" };
+    gsap.fromTo(incoming, { opacity: 0, scale: 0.75 }, { opacity: 1, scale: 1, ...timing });
+    gsap.fromTo(outgoing, { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.75, ...timing });
+  }, { dependencies: [copied], revertOnUpdate: true });
+
+  useMotion(() => {
+    if (!reactions.current) return;
+    gsap.from(reactions.current, {
+      opacity: 0, scale: 0.95, duration: 0.18, ease: "power2.out", clearProps: "opacity,transform",
+    });
+  }, { dependencies: [emoji], revertOnUpdate: true });
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+  async function copyRoomId() {
+    try {
+      await navigator.clipboard.writeText(id);
+      clearTimeout(copyTimer.current);
+      setCopiedId(id);
+      copyTimer.current = setTimeout(() => setCopiedId(null), 1500);
+      notify("Room ID copied");
+    } catch {
+      notify("Couldn’t copy the room ID");
+    }
+  }
+
   if (error || !s)
     return (
       <div className={cn(frame, "items-center justify-center gap-4.5")}>
@@ -95,13 +136,13 @@ export default function Workspace() {
         <Button
           variant="workspace"
           title="Copy ID"
-          onClick={() =>
-            navigator.clipboard
-              .writeText(id)
-              .then(() => notify("Room ID copied"))
-          }
+          aria-label="Copy room ID"
+          onClick={copyRoomId}
         >
-          <Copy />
+          <span ref={copyIcons} aria-hidden="true" className="grid">
+            <Copy className={cn(copyIcon, copied && "opacity-0")} />
+            <Check className={cn(copyIcon, !copied && "opacity-0")} />
+          </span>
           <span className="hidden room:inline">Copy ID</span>
         </Button>
         <small
@@ -193,7 +234,11 @@ export default function Workspace() {
               disabled={!online || !s.code.trim() || s.running}
               onClick={run}
             >
-              <Play />
+              {s.running ? (
+                <Spinner />
+              ) : (
+                <Play aria-hidden="true" />
+              )}
               {s.running ? "Running…" : "Run"}
             </Button>
           </div>
@@ -304,7 +349,7 @@ export default function Workspace() {
           <Smile />
         </Button>
         {emoji && (
-          <Card className="absolute bottom-full z-10 flex flex-row gap-1 rounded-xl border bg-card p-3.5 shadow-panel ring-0">
+          <Card ref={reactions} className="absolute bottom-full z-10 flex origin-bottom flex-row gap-1 rounded-xl border bg-card p-3.5 shadow-panel ring-0">
             {["👍", "🎉", "❤️", "😂"].map((emoji) => (
               <Button
                 variant="workspace"

@@ -57,8 +57,7 @@ export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      data-scroll-behavior="smooth"
-      className="dark overflow-x-clip scroll-pt-3 scheme-dark [scrollbar-color:var(--muted-foreground)_var(--background)] md:scroll-pt-21 motion-safe:has-[#top]:scroll-smooth"
+      className="dark overflow-x-clip scroll-pt-3 scheme-dark [scrollbar-color:var(--muted-foreground)_var(--background)] md:scroll-pt-21"
     >
       <body className="overflow-x-clip bg-background font-sans text-base leading-[1.55] text-foreground antialiased caret-link">
         {children}
