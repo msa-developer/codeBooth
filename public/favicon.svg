@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>CodeBooth</title>
+  <rect width="256" height="256" rx="52" fill="#0c0d0f"/>
+  <g fill="#fafafa" transform="translate(16 16) scale(0.875)">
+    <path d="M128 8V88L96 120V200C48 200 8 158 8 104C8 51 51 8 104 8Z"/>
+    <path transform="rotate(180 128 128)" d="M128 8V88L96 120V200C48 200 8 158 8 104C8 51 51 8 104 8Z"/>
+  </g>
+</svg>

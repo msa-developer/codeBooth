@@ -1,22 +1,14 @@
-/**
- * Inline ink icons — 1.5px strokes on the Geist grid.
- */
-
-const svgProps = {
-  width: "14",
-  height: "14",
-  viewBox: "0 0 16 16",
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: "1.5",
-  strokeLinecap: "round",
-  strokeLinejoin: "round",
-  "aria-hidden": true,
-  focusable: false,
-};
+const half = "M128 8V88L96 120V200C48 200 8 158 8 104C8 51 51 8 104 8Z";
 
 export const SyncMark = (props) => (
-  <svg {...svgProps} {...props}>
-    <path d="M2 6h8.5L8 3.5M14 10H5.5L8 12.5" />
+  <svg
+    viewBox="0 0 256 256"
+    fill="currentColor"
+    aria-hidden="true"
+    focusable="false"
+    {...props}
+  >
+    <path d={half} />
+    <path d={half} transform="rotate(180 128 128)" />
   </svg>
 );
