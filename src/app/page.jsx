@@ -566,6 +566,13 @@ function Workflow() {
 const field =
   "h-11 rounded-lg bg-background px-3 text-base md:text-base dark:bg-background";
 
+function sectionScrollOffset(section) {
+  return (
+    (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) +
+    (parseFloat(getComputedStyle(section).scrollMarginTop) || 0)
+  );
+}
+
 const HomePage = () => {
   const [NewId, setNewId] = useState("");
   const [user, setUser] = useState("");
@@ -577,16 +584,22 @@ const HomePage = () => {
   const { contextSafe } = useGSAP({ scope: landing });
 
   useGSAP(() => {
+    // The trigger must be past its start when an anchor lands at its scroll offset.
+    const boundary = (section) =>
+      `top ${Math.max(window.innerHeight * 0.35, sectionScrollOffset(section) + 1)}px`;
+
     for (const [section, next] of [["features", "how-it-works"], ["how-it-works", "start"]]) {
+      const trigger = document.getElementById(section);
+      const endTrigger = document.getElementById(next);
       const update = ({ isActive }) => setActiveSection((current) => {
         if (isActive) return section;
         return current === section ? null : current;
       });
       ScrollTrigger.create({
-        trigger: `#${section}`,
-        start: "top 35%",
-        endTrigger: `#${next}`,
-        end: "top 35%",
+        trigger,
+        start: () => boundary(trigger),
+        endTrigger,
+        end: () => boundary(endTrigger),
         onToggle: update,
         onRefresh: update,
       });
@@ -605,9 +618,7 @@ const HomePage = () => {
       section.scrollIntoView();
       return;
     }
-    const offsetY =
-      (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) +
-      (parseFloat(getComputedStyle(section).scrollMarginTop) || 0);
+    const offsetY = sectionScrollOffset(section);
     gsap.to(window, {
       scrollTo: { y: section, offsetY, autoKill: true },
       duration: 0.45,
