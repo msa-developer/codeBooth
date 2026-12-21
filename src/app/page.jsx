@@ -348,6 +348,44 @@ function HeroPreview() {
   );
 }
 
+function BackToTop() {
+  const [shown, setShown] = useState(false);
+  const shortcut = useRef(null);
+
+  useGSAP(() => {
+    ScrollTrigger.create({
+      trigger: "[data-hero-preview]",
+      start: "bottom 12%",
+      end: "max",
+      onEnter: () => setShown(true),
+      onLeaveBack: () => setShown(false),
+      onRefresh: (trigger) => setShown(trigger.scroll() >= trigger.start),
+    });
+  });
+
+  useMotion(() => {
+    if (!shortcut.current) return;
+    gsap.from(shortcut.current, {
+      opacity: 0, y: 6, duration: 0.22, ease: "power2.out", clearProps: "opacity,transform",
+    });
+  }, { dependencies: [shown], revertOnUpdate: true });
+
+  if (!shown) return null;
+
+  return (
+    <Button
+      asChild
+      variant="outline"
+      size="icon"
+      className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 size-11 rounded-full bg-card shadow-panel"
+    >
+      <a ref={shortcut} href="#top" aria-label="Back to top" title="Back to top" data-back-to-top>
+        <ArrowUp aria-hidden="true" />
+      </a>
+    </Button>
+  );
+}
+
 const previewPanel =
   "overflow-hidden rounded-xl border border-stage-border bg-card shadow-[0_24px_40px_-16px_#000] ring-1 ring-white/5";
 
@@ -864,6 +902,7 @@ const HomePage = () => {
         </section>
       </main>
       <Footer start={start} />
+      <BackToTop />
     </div>
   );
 };
