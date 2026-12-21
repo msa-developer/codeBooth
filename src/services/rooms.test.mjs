@@ -1,90 +1,122 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import { setTimeout as delay } from "node:timers/promises";
-import { createRooms } from "./rooms.js";
+import { randomUUID } from "node:crypto";
+import { test, after } from "node:test";
+import { eq, sql } from "drizzle-orm";
+import { getDb } from "./db.server.js";
+import { roomMembers } from "./schema.js";
+import {
+  applyMessage, connectMember, disconnectMember, joinRoom, leaveRoom, roomSnapshot,
+  roomStatus, runRoom, sweepRooms,
+} from "./activeRooms.js";
 
-class Peer extends EventEmitter {
-  readyState = 1;
-  send(data) {
-    this.last = JSON.parse(data);
-  }
-  close() {
-    this.emit("close");
-  }
-  act(data) {
-    this.emit("message", JSON.stringify(data));
-  }
+const database = process.env.TEST_DATABASE_URL;
+if (database) {
+  process.env.DATABASE_URL = database;
+  after(() => getDb().$client.end());
 }
-const input = { roomId: "shared", username: "Same name", roomName: "Test" };
-function add(hub, params = input) {
-  const p = hub.join(params);
-  hub.connect(p, new Peer());
-  return p;
+const integration = (name, fn) =>
+  test(name, { skip: !database && "Set TEST_DATABASE_URL to a migrated test database" }, fn);
+
+const room = () => ({ roomId: randomUUID(), roomName: "Test", username: "Same name" });
+async function attach(token) {
+  const connectionId = randomUUID();
+  return { token, connectionId, ...await connectMember(token, connectionId) };
 }
-test("one winner per epoch, authoritative edits and execution, room isolation", async () => {
-  const hub = createRooms();
-  const a = add(hub),
-    b = add(hub),
-    c = add(hub, { ...input, roomId: "separate" });
-  const edit = {
-    type: "edit",
-    epoch: 0,
-    revision: 0,
-    language: "python",
-    code: "print(42)",
-  };
-  b.ws.act(edit);
-  assert.ok(b.ws.last.rejected);
-  a.ws.act(edit);
-  a.ws.act({ ...edit, code: "stale" });
-  assert.ok(a.ws.last.rejected);
-  const d = add(hub);
-  assert.equal(d.ws.last.code, edit.code);
-  b.ws.act({ type: "take", epoch: 0 });
-  d.ws.act({ type: "take", epoch: 0 });
-  a.ws.act({ ...edit, revision: 1, code: "late" });
-  assert.equal(a.ws.last.owner, b.id);
-  assert.equal(c.ws.last.code, "");
-  await hub.run(d, async ({ code }) => {
-    assert.equal(code, edit.code);
+async function join(input) {
+  const { token } = await joinRoom(input);
+  assert.ok(token);
+  return attach(token);
+}
+
+integration("room members share authoritative edits, ownership, execution and presentation", async (t) => {
+  const input = room();
+  const first = await join(input);
+  t.after(() => leaveRoom(first.token));
+  const second = await join(input);
+  t.after(() => leaveRoom(second.token));
+  const third = await join(input);
+  t.after(() => leaveRoom(third.token));
+  const separate = await join(room());
+  t.after(() => leaveRoom(separate.token));
+  assert.deepEqual(await roomStatus(input.roomId), { exists: true, name: input.roomName });
+  assert.equal((await joinRoom({ ...input, roomName: "Other" })).status, 409);
+
+  const edit = { type: "edit", epoch: 0, revision: 0, code: "print(42)", language: "python" };
+  assert.equal(await applyMessage(second.token, second.connectionId, edit), false);
+  const edits = await Promise.all([
+    applyMessage(first.token, first.connectionId, edit),
+    applyMessage(first.token, first.connectionId, { ...edit, code: "print(21)" }),
+  ]);
+  assert.equal(edits.filter(Boolean).length, 1);
+  const code = (await roomSnapshot(second)).code;
+  assert.equal(code, edits[0] ? edit.code : "print(21)");
+  assert.equal((await roomSnapshot(separate)).code, "");
+
+  const take = { type: "take", epoch: 0 };
+  const results = await Promise.all([
+    applyMessage(second.token, second.connectionId, take),
+    applyMessage(third.token, third.connectionId, take),
+  ]);
+  assert.equal(results.filter(Boolean).length, 1);
+  const owner = results[0] ? second : third;
+  assert.equal((await roomSnapshot(first)).owner, owner.memberId);
+  assert.equal(await applyMessage(first.token, first.connectionId, { ...edit, revision: 1 }), false);
+
+  assert.deepEqual(await runRoom(first.token, async (request) => {
+    assert.equal(request.code, code);
     return "42";
+  }), { output: "42" });
+  assert.equal((await roomSnapshot(second)).output, "42");
+
+  assert.equal(await applyMessage(first.token, first.connectionId, { type: "share" }), true);
+  assert.equal(await applyMessage(second.token, second.connectionId, { type: "share" }), false);
+  assert.equal((await roomSnapshot(second)).presenter, first.memberId);
+  await disconnectMember(first.token, first.connectionId);
+  assert.equal((await roomSnapshot(second)).presenter, null);
+  assert.equal((await roomSnapshot(second)).owner, owner.memberId);
+});
+
+integration("reconnect, final leave, and expiry isolate recreated rooms from old sessions", async (t) => {
+  const input = room();
+  const first = await join(input);
+  t.after(() => leaveRoom(first.token));
+  await applyMessage(first.token, first.connectionId, {
+    type: "edit", epoch: 0, revision: 0, code: "saved", language: "javascript",
   });
-  assert.equal(a.ws.last.output, "42");
-  assert.equal(b.ws.last.output, "42");
-  hub.leave(b);
-  assert.equal(d.ws.last.owner, a.id);
-  for (const p of [a, c, d]) hub.leave(p);
+  await disconnectMember(first.token, first.connectionId);
+  assert.equal((await joinRoom({ ...input, token: first.token })).token, first.token);
+  const reconnected = await attach(first.token);
+  assert.equal(reconnected.memberId, first.memberId);
+  assert.equal((await roomSnapshot(reconnected)).code, "saved");
+  await disconnectMember(first.token, first.connectionId);
+  assert.equal((await roomSnapshot(reconnected)).code, "saved");
+
+  await leaveRoom(first.token);
+  assert.equal((await roomStatus(input.roomId)).exists, false);
+  const fresh = await join(input);
+  t.after(() => leaveRoom(fresh.token));
+  assert.notEqual(first.roomId, fresh.roomId);
+  assert.equal((await roomSnapshot(fresh)).code, "");
+  assert.equal((await joinRoom({ ...input, token: first.token })).status, 401);
+  assert.equal(await connectMember(first.token, randomUUID()), undefined);
+  await leaveRoom(first.token);
+  assert.equal((await roomStatus(input.roomId)).exists, true);
+
+  await disconnectMember(fresh.token, fresh.connectionId);
+  await getDb().update(roomMembers).set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(roomMembers.id, fresh.memberId));
+  await sweepRooms();
+  assert.equal((await roomStatus(input.roomId)).exists, false);
 });
-test("unexpected disconnect can resume, explicit exit wipes and abandoned rooms expire", async () => {
-  const deleted = [];
-  const hub = createRooms({ expireMs: 30, close: (r) => deleted.push(r.id) });
-  const p = add(hub);
-  p.ws.close();
-  const rejoined = add(hub, { ...input, token: p.token });
-  assert.equal(rejoined.id, p.id);
-  hub.leave(p);
-  assert.equal(hub.sessions.size, 0);
-  assert.deepEqual(deleted, [p.room.id]);
-  const fresh = add(hub);
-  assert.notEqual(fresh.room.id, p.room.id);
-  fresh.ws.close();
-  await delay(60);
-  assert.equal(hub.rooms.size, 0);
-  assert.equal(deleted.length, 2);
-});
-test("presentation lock is independent of edit ownership and releases on disconnect", () => {
-  const hub = createRooms();
-  const a = add(hub),
-    b = add(hub);
-  b.ws.act({ type: "share" });
-  a.ws.act({ type: "share" });
-  assert.equal(a.ws.last.presenter, b.id);
-  assert.equal(a.ws.last.owner, a.id);
-  b.ws.close();
-  assert.equal(a.ws.last.presenter, null);
-  a.ws.act({ type: "share" });
-  assert.equal(a.ws.last.presenter, a.id);
-  hub.leave(a);
-  hub.leave(b);
+
+integration("a concurrent join and final leave always leave the joining member in a room", async (t) => {
+  const input = room();
+  const first = await join(input);
+  t.after(() => leaveRoom(first.token));
+  const [second] = await Promise.all([join(input), leaveRoom(first.token)]);
+  t.after(() => leaveRoom(second.token));
+  assert.equal((await roomSnapshot(second)).people.length, 1);
+  assert.equal((await roomSnapshot(second)).owner, second.memberId);
+  await leaveRoom(second.token);
+  assert.equal((await roomStatus(input.roomId)).exists, false);
 });

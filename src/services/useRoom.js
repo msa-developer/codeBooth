@@ -36,14 +36,19 @@ export function useRoom(roomId, notify) {
       timer,
       ws;
     const current = ref.current;
-    function retry() {
-      if (++attempts >= 3)
+    function retry(message) {
+      if (++attempts >= 6)
         return fail(
-          "Couldn’t connect to the room. Check your connection and try again.",
+          message || "Couldn’t connect to the room. Check your connection and try again.",
         );
-      timer = setTimeout(connect, 1000 * attempts);
+      timer = setTimeout(connect, Math.min(5000, 1000 * attempts));
     }
     async function connect() {
+      if (done) return;
+      if (current.leaving) {
+        timer = setTimeout(connect, 1000);
+        return;
+      }
       try {
         const { token } = await post("rooms/join", {
           roomId,
@@ -98,25 +103,30 @@ export function useRoom(roomId, notify) {
         };
         ws.onclose = (e) => {
           clearTimeout(handshake);
-          if (done || current.leaving) return;
+          if (done) return;
           status(false);
           current.state = null;
+          if (e.code === 4001) {
+            if (current.leaving) return;
+            sessionStorage.removeItem(key);
+            return fail("Your room session has expired. Return home to join again.");
+          }
           if (e.code === 4002)
             return fail("This session is open in another tab.");
           retry();
         };
       } catch (e) {
         if (!done) {
-          if (e.status === 404 || e.status === 405)
-            return fail(
-              "The room service is missing. Restart the Sync server with npm run dev.",
-            );
+          if (e.status === 401) {
+            sessionStorage.removeItem(key);
+            return fail("Your room session has expired. Return home to join again.");
+          }
           if (e.status === 409) return fail(e.message);
           if (e.status === 403)
             return fail(
               "The server rejected this room address. Check the site URL.",
             );
-          retry();
+          retry(e.status === 503 ? e.message : undefined);
         }
       }
     }
@@ -154,15 +164,19 @@ export function useRoom(roomId, notify) {
     set(c.state);
   }
   async function leave() {
+    if (ref.current.leaving) return;
     ref.current.leaving = true;
+    try {
+      await post("rooms/leave", { token: ref.current.token });
+    } catch (error) {
+      ref.current.leaving = false;
+      notify(error.message);
+      return;
+    }
     sessionStorage.removeItem(key);
     sessionStorage.removeItem("roomName");
     sessionStorage.removeItem("username");
-    try {
-      await post("rooms/leave", { token: ref.current.token });
-    } finally {
-      location.replace("/");
-    }
+    location.replace("/");
   }
   return { state, error, online, edit, leave, send, token };
 }

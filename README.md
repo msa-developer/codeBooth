@@ -1,30 +1,31 @@
-# Sync
+# CodeBooth
 
-Run one Node server per deployment. It serves Next.js, the room HTTP endpoints and the native WebSocket at `/collaboration`. Use Node 22.12 or newer.
+Use Node 22.12 or newer. Copy `.env.example` to `.env.local` and set both database URLs for a Neon development branch.
 
 ```sh
 npm ci
-npm test
+npm run db:migrate
 npm run dev
 ```
 
-Open http://localhost:5001. Share the room ID and name. Anyone who knows the ID can look up its name and join. Treat the generated ID as an invitation. Each browser session gets its own identity. **Take control** transfers editing rights immediately. Everyone can run the shared code with Ctrl/Command + Enter.
+Open http://localhost:5001. Anyone who knows the room ID can look up its name and join, so treat the ID as an invitation. **Take control** transfers editing rights. Everyone can run the shared code with Ctrl/Command + Enter.
 
 ## Configuration
 
-Copy `.env.example` to `.env.local`. Coding and presence work without cloud credentials.
+- Set `DATABASE_URL` to the pooled Neon endpoint. Set `DATABASE_URL_UNPOOLED` to the direct endpoint for the same database. Drizzle migrations and the WebSocket notification listener use the direct connection.
+- Set `RUNNER_URL` to an isolated Piston-compatible execute endpoint with JavaScript, Python, Java and C++ runtimes. The runner receives source when someone selects **Run**. Use a trusted endpoint with no retention, resource limits and network isolation.
+- For Chat and Video, set `STREAM_API_KEY` and `STREAM_API_SECRET` for a dedicated Stream app. Create a Chat channel type and a Video call type named `sync`. The app provisions memberships server-side and issues five-minute tokens.
+- Restrict Chat read, send, reply, typing and reactions to channel members. Allow users to edit and delete only their own messages. Disable uploads, client channel creation, membership administration, direct messages and access to other channel types.
+- Restrict Video join and read to members. Grant members publication of audio, video and screen shares. Disable client creation, membership changes, recording and transcription.
+- Configure Inngest event and signing keys and sync `/api/inngest`. For local development use `INNGEST_DEV=1` and run `npx inngest-cli@latest dev -u http://localhost:5001/api/inngest`.
 
-- Set `RUNNER_URL` to an isolated Piston-compatible execute endpoint with JavaScript, Python, Java and C++ runtimes. The runner receives source on Run. Use a trusted endpoint with no retention, resource limits and network isolation. For local testing on a machine with no secrets, `TRUSTED_LOCAL_RUN=1` enables unsandboxed execution bound to loopback. Never expose that mode to other users.
-- Use a dedicated Stream app with authentication and permission checks enabled. Set the server's `STREAM_API_KEY` and `STREAM_API_SECRET`. Create both a Chat channel type and Video call type named `sync`. Configure these before enabling tokens. The app uses server-side membership and five-minute tokens.
-- Start the Chat type from messaging. Restrict read, send, reply, typing and reactions to channel members. Allow users to edit and delete only their own messages. Enable mentions and replies. Disable uploads, channel creation, joining without membership and membership administration for clients. Disable client access to other channel types and direct messages.
-- Restrict Video join and read to members. Grant members publication of audio, video and screen shares. Disable client creation, membership changes, recording and transcription. Confirm a nonmember cannot read or join either resource.
-- Set `DATABASE_URL` to Neon with permission to create and update `sync_cleanup`. The table holds instance and user IDs, expiry, cleanup state and deletion task IDs. Stream provisioning requires this durable record. Source, output and display names stay out of Neon.
-- Set Inngest event and signing keys in production and sync `/api/inngest`. For local development use `INNGEST_DEV=1` and start the development server with `npx inngest-cli@latest dev -u http://localhost:5001/api/inngest`.
+## Vercel rollout
 
-## Deployment and recovery
+1. Create a separate Neon preview branch. Configure both database URLs for the Vercel preview environment and run `npm run db:migrate` with that branch’s direct URL.
+2. Deploy to Vercel Preview and register its Inngest endpoint. The Next.js build copies Monaco assets and `vercel.json` enables Fluid compute for the WebSocket route.
+3. Verify with two browser profiles. Create and join a room, check edits and ownership in both profiles, and run code. Force a disconnect and confirm recovery. Leave one profile and verify the room remains. Leave the last profile and verify the room and its members are deleted immediately. Reuse the ID and confirm the editor starts blank. Close both profiles without using **Leave** and confirm the cleanup job removes the room once leases expire.
+4. After preview verification, apply the migration using the production branch’s direct URL and deploy to production. Register the production Inngest endpoint.
 
-Run `npm run build` and `npm start`, or use the Render Docker blueprint with a single instance and HTTPS. Forward WebSocket upgrades and preserve the Host header. The custom server is required. Restarting loses live code and output.
+An explicit final **Leave** commits room deletion before the response. A detected disconnect allows 30 seconds to reconnect. If the function stops before recording the disconnect, the connection lease lasts up to 25 seconds after its last renewal, followed by 30 seconds of reconnect grace. The Inngest job runs every minute to remove expired members and abandoned rooms. Stream resource deletion is asynchronous and retries through `sync_cleanup`. Neon restore history may retain earlier versions under the project’s retention settings.
 
-An explicit final exit clears the room immediately. Unexpected disconnects have a 30-second grace period after detection. Each new room uses a fresh internal UUID. Provider deletion is asynchronous. The app starts hard deletion at closure and Inngest checks outstanding tasks every minute, including rooms whose five-minute lease expired after server loss. Keep the job registered and monitor overdue cleanup rows. Do not remove records manually while provider work is outstanding.
-
-Before rollout, use three separate browser profiles to verify competing takeovers, shared output, media permissions, screen handoff, threaded chat, reconnect and final exit. Check that provider deletion tasks complete and the corresponding Neon row disappears.
+Run the database integration tests with `TEST_DATABASE_URL` set to a migrated, disposable PostgreSQL database, then run `npm test`.

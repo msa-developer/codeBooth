@@ -1,0 +1,155 @@
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+import {
+  applyMessage, connectMember, disconnectMember, renewMember, roomEvents, roomSnapshot,
+} from "./activeRooms.js";
+
+export const maxPayload = 650000;
+
+let listener;
+
+// Share one direct PostgreSQL connection across the sockets in this instance.
+function subscribe(roomId, receive, lost) {
+  if (!listener) {
+    const connectionString = process.env.DATABASE_URL_UNPOOLED;
+    if (!connectionString || new URL(connectionString).hostname.includes("-pooler")) {
+      throw new Error("LISTEN requires a direct DATABASE_URL_UNPOOLED");
+    }
+    const client = new pg.Client({ connectionString, connectionTimeoutMillis: 5000 });
+    const subscribers = new Set();
+    const current = { client, subscribers };
+    listener = current;
+    const onLoss = () => {
+      if (listener !== current) return;
+      listener = undefined;
+      for (const subscription of subscribers) subscription.lost();
+      void client.end().catch(() => {});
+    };
+    client.on("error", onLoss);
+    client.on("end", onLoss);
+    client.on("notification", ({ payload }) => {
+      let event;
+      try {
+        event = JSON.parse(payload);
+      } catch {
+        return;
+      }
+      for (const sub of subscribers) {
+        if (sub.roomId === event?.roomId) sub.receive(event);
+      }
+    });
+    current.ready = client.connect().then(() => client.query("LISTEN " + roomEvents));
+    void current.ready.catch(onLoss);
+  }
+  const current = listener;
+  const sub = { roomId, receive, lost };
+  current.subscribers.add(sub);
+  return {
+    ready: current.ready,
+    stop() {
+      current.subscribers.delete(sub);
+      if (current.subscribers.size || listener !== current) return;
+      listener = undefined;
+      void current.client.end().catch(() => {});
+    },
+  };
+}
+
+export function openCollaboration(ws) {
+  const connectionId = randomUUID();
+  let token, session, subscription, heartbeat, typingTimer;
+  let queue = Promise.resolve();
+  let queuedRefresh = false;
+  let pendingMessages = 0;
+  const handshake = setTimeout(() => ws.close(1008), 5000);
+  const send = (data) => {
+    if (ws.readyState === 1) ws.send(JSON.stringify(data));
+  };
+  const abort = () => {
+    if (ws.readyState === 1) ws.close(1011);
+  };
+  const enqueue = (work) => {
+    queue = queue.then(async () => {
+      if (ws.readyState === 1) await work();
+    }).catch((error) => {
+      console.error("Collaboration operation failed", error.code || error.name);
+      abort();
+    });
+  };
+
+  async function refresh(rejected = false) {
+    const snapshot = await roomSnapshot({ ...session, connectionId });
+    if (!snapshot || snapshot.replaced) {
+      ws.close(snapshot?.replaced ? 4002 : 4001);
+      return;
+    }
+    send(rejected ? { ...snapshot, rejected } : snapshot);
+    clearTimeout(typingTimer);
+    if (snapshot.typing) {
+      typingTimer = setTimeout(() => enqueue(() => refresh()), 1200);
+    }
+  }
+
+  let pong = true;
+  ws.on("error", () => ws.terminate());
+  ws.on("pong", () => { pong = true; });
+  ws.once("close", () => {
+    clearTimeout(handshake);
+    clearTimeout(typingTimer);
+    clearInterval(heartbeat);
+    subscription?.stop();
+    // Wait for an in-flight handshake or renewal before clearing the lease.
+    void queue.then(() => token && disconnectMember(token, connectionId)).catch(() => {});
+  });
+  ws.on("message", (raw) => {
+    if (++pendingMessages > 128) return ws.close(1008);
+    enqueue(async () => {
+      pendingMessages--;
+      if (!token) {
+        clearTimeout(handshake);
+        token = raw.toString();
+        session = await connectMember(token, connectionId);
+        if (!session) return ws.close(4001);
+        if (ws.readyState !== 1) return;
+        subscription = subscribe(session.roomId, (event) => {
+          if (event.emoji) {
+            enqueue(() => send({ emoji: event.emoji, by: event.by }));
+          } else if (!queuedRefresh) {
+            queuedRefresh = true;
+            enqueue(async () => {
+              queuedRefresh = false;
+              await refresh();
+            });
+          }
+        }, abort);
+        // Subscribe before reading state so writes during the handshake are visible.
+        await subscription.ready;
+        await refresh();
+        if (ws.readyState !== 1) return;
+        heartbeat = setInterval(() => {
+          if (!pong) return ws.terminate();
+          pong = false;
+          ws.ping();
+          enqueue(async () => {
+            if (await renewMember(token, connectionId)) await refresh();
+            else {
+              // Check whether another tab has replaced this connection.
+              await refresh();
+              if (ws.readyState === 1) ws.close(4001);
+            }
+          });
+        }, 10000);
+        return;
+      }
+      let message;
+      try {
+        message = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (!message || typeof message !== "object") return;
+      const applied = await applyMessage(token, connectionId, message);
+      if (applied !== true) await refresh(applied === false);
+    });
+  });
+}

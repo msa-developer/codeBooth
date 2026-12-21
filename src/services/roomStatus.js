@@ -1,6 +1,6 @@
 /* Decide the home-form action from the server's answer about a room ID.
    serverRoom: null while unknown/checking, else { exists, name } from "checkRoom".
-   Returns "idle" | "create" | "join" | "nameMismatch". */
+   Returns "idle" | "create" | "join" | "nameMismatch" | "unavailable". */
 export const classifyRoom = ({ roomId, roomName, serverRoom }) => {
   const id = (roomId || "").trim();
   const name = (roomName || "").trim();
@@ -10,6 +10,7 @@ export const classifyRoom = ({ roomId, roomName, serverRoom }) => {
      disabled "Join room". A confirmed nameMismatch is the only thing that
      blocks, and it can only appear once the ack actually arrives. */
   if (!serverRoom) return "create";
+  if (serverRoom.error) return "unavailable";
   if (!serverRoom.exists) return "create";
   const stored = (serverRoom.name || "").trim();
   if (stored && stored !== name) return "nameMismatch";
