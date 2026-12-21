@@ -2,6 +2,7 @@
 
 import { toast } from "sonner";
 import {
+  ArrowRight,
   CodeXml,
   Menu,
   MessageSquare,
@@ -31,7 +32,6 @@ import { SyncMark } from "../components/icons";
 
 const container = "mx-auto w-full max-w-7xl px-4 sm:px-6 min-[961px]:px-10";
 const band = "grid gap-8 border-b py-band";
-const split = "items-center md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]";
 const heading =
   "max-w-[30ch] text-balance text-band leading-[1.12] font-semibold tracking-band";
 const pill =
@@ -365,8 +365,7 @@ function Workflow() {
 }
 
 const field =
-  "mt-2 mb-5 h-12 rounded-input border-input bg-card px-3 text-base placeholder:text-muted-foreground hover:border-foreground focus-visible:border-input focus-visible:ring-0 dark:bg-card";
-const label = "block text-sm leading-[1.55] font-medium";
+  "h-11 rounded-lg bg-background px-3 text-base md:text-base dark:bg-background";
 
 const HomePage = () => {
   const [NewId, setNewId] = useState("");
@@ -535,94 +534,110 @@ const HomePage = () => {
           </div>
         </section>
         <Workflow />
-        <section className={cn(band, split)} id="start">
-          <div>
-            <h2 className={heading}>Start a room</h2>
-            <p className="mt-4 max-w-[45ch] text-pretty text-secondary-foreground">
-              Generate a new ID or paste one from a teammate to join their room.
-            </p>
-          </div>
-          <Card className="mx-auto block w-full max-w-110 rounded-card border p-5 text-foreground shadow-none ring-0 md:p-8">
-            <form onSubmit={JoinNow}>
-              <div className="flex items-center justify-between">
-                <Label className={label} htmlFor="room-id">
-                  Room ID
-                </Label>
-                <Button
-                  variant="link"
-                  className="-my-3 h-11 p-0 text-link"
-                  type="button"
-                  onClick={CreateId}
-                >
-                  {NewId ? "New ID" : "Generate ID"}
-                </Button>
-              </div>
-              <Input
-                className={field}
-                id="room-id"
-                type="text"
-                autoComplete="off"
-                placeholder="Paste or generate an ID"
-                value={NewId}
-                onChange={(e) => changeRoomId(e.target.value)}
-              />
-              <Label className={label} htmlFor="room-name">
-                Room name
-              </Label>
-              <Input
-                className={field}
-                id="room-name"
-                type="text"
-                autoComplete="off"
-                placeholder="e.g. Pair practice"
-                value={roomName}
-                onChange={(e) => setRoomName(e.target.value)}
-                aria-invalid={nameWrong}
-                aria-describedby={nameWrong ? "room-name-error" : undefined}
-              />
-              {nameWrong && (
-                <p
-                  role="alert"
-                  id="room-name-error"
-                  className="-mt-2 mb-4 text-sm leading-[1.55] text-destructive"
-                >
-                  Wrong room name for this ID. Enter the exact room name or
-                  generate a new ID.
-                </p>
-              )}
-              <Label className={label} htmlFor="username">
-                Your name
-              </Label>
-              <Input
-                className={field}
-                id="username"
-                type="text"
-                autoComplete="off"
-                value={user}
-                onChange={(e) => setUser(e.target.value)}
-                placeholder="How teammates see you"
-              />
-              <Button
-                className={cn(
-                  pill,
-                  "mt-6 w-full disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100",
-                )}
-                type="submit"
-                disabled={!ready}
+        <section
+          id="start"
+          aria-labelledby="start-heading"
+          className={cn(band, "md:scroll-mt-15")}
+        >
+          <Card className="mx-auto grid w-full max-w-110 gap-0 rounded-card border bg-background p-0 ring-0 md:max-w-none md:grid-cols-2">
+            <div className="grid content-center border-b bg-[radial-gradient(ellipse_at_bottom_left,var(--stage),var(--background)_75%)] p-5 sm:p-8 md:border-r md:border-b-0 lg:p-12">
+              <h2
+                id="start-heading"
+                className={cn(heading, "text-3xl font-medium md:text-4xl lg:text-[2.75rem]")}
               >
-                {action === "create" ? "Create room" : "Join room"}
-              </Button>
-              <p
-                role="status"
-                className="mt-3 min-h-[1.55em] text-center text-sm leading-[1.55] text-secondary-foreground"
-              >
-                {action === "join"
-                  ? "Room found. Ready to join."
-                  : action === "create"
-                    ? "Your room will open when you continue."
-                    : ""}
+                Start a room
+              </h2>
+              <p className="mt-3 max-w-[34ch] text-pretty text-base text-secondary-foreground lg:text-lg">
+                Generate a room ID to start, or enter a teammate’s ID to join.
               </p>
-            </form>
+            </div>
+            <div className="bg-card p-5 sm:p-8 lg:p-12">
+              <form className="mx-auto grid max-w-110 gap-4" onSubmit={JoinNow}>
+                <div className="grid gap-2">
+                  <div className="flex min-h-7 items-center justify-between gap-2">
+                    <Label htmlFor="room-id">Room ID</Label>
+                    <Button
+                      variant="ghost"
+                      className="-my-2 -mr-2 h-11 rounded-full px-2 text-link hover:text-link"
+                      type="button"
+                      onClick={CreateId}
+                    >
+                      {NewId ? "New ID" : "Generate ID"}
+                    </Button>
+                  </div>
+                  <Input
+                    className={field}
+                    id="room-id"
+                    type="text"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="Paste or generate an ID"
+                    value={NewId}
+                    onChange={(e) => changeRoomId(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="room-name">Room name</Label>
+                  <Input
+                    className={field}
+                    id="room-name"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="e.g. Pair practice"
+                    value={roomName}
+                    onChange={(e) => setRoomName(e.target.value)}
+                    aria-invalid={nameWrong}
+                    aria-describedby={nameWrong ? "room-name-error" : undefined}
+                  />
+                  {nameWrong && (
+                    <p
+                      role="alert"
+                      id="room-name-error"
+                      className="text-sm leading-[1.55] text-destructive"
+                    >
+                      Wrong room name for this ID. Enter the exact room name or
+                      generate a new ID.
+                    </p>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="username">Your name</Label>
+                  <Input
+                    className={field}
+                    id="username"
+                    type="text"
+                    autoComplete="off"
+                    value={user}
+                    onChange={(e) => setUser(e.target.value)}
+                    placeholder="How teammates see you"
+                  />
+                </div>
+                <div className="mt-1">
+                  <Button
+                    className={cn(
+                      pill,
+                      "w-full gap-2 disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100",
+                    )}
+                    type="submit"
+                    disabled={!ready}
+                  >
+                    {action === "create" ? "Create room" : "Join room"}
+                    <ArrowRight aria-hidden="true" />
+                  </Button>
+                  <p
+                    role="status"
+                    className="mt-2 text-center text-sm leading-5 text-secondary-foreground empty:sr-only"
+                  >
+                    {action === "join"
+                      ? "Room found. Ready to join."
+                      : action === "create"
+                        ? "Your room will open when you continue."
+                        : ""}
+                  </p>
+                </div>
+              </form>
+            </div>
           </Card>
         </section>
       </main>
