@@ -40,7 +40,7 @@ function Brand() {
       href="#top"
     >
       <SyncMark className="size-7" />
-      Sync
+      CodeBooth
     </a>
   );
 }
@@ -392,12 +392,12 @@ const HomePage = () => {
             <Capture
               name="room"
               hero
-              alt="Maya and Theo in Sync running a JavaScript loop that prints a greeting for each teammate."
+              alt="Maya and Theo in CodeBooth running a JavaScript loop that prints a greeting for each teammate."
             />
           </div>
         </section>
         <section className={band} id="features" aria-label="Features">
-          <h2 className={heading}>Inside a Sync room</h2>
+          <h2 className={heading}>Inside a CodeBooth room</h2>
           <div className="grid gap-8 md:grid-cols-3 md:max-[961px]:gap-4">
             {features.map(([name, title, body]) => (
               <article

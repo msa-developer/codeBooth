@@ -1,6 +1,6 @@
 {
-  "name": "Sync",
-  "short_name": "Sync",
+  "name": "CodeBooth",
+  "short_name": "CodeBooth",
   "description": "Edit and run code together in real time, right in your browser.",
   "start_url": "/",
   "scope": "/",

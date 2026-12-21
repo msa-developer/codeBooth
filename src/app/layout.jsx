@@ -6,15 +6,15 @@ const siteUrl = new URL(
   process.env.SITE_URL ||
     (vercelHost ? `https://${vercelHost}` : `http://localhost:${process.env.PORT || 5001}`),
 );
-const title = "Sync | Real-time collaborative code editor";
+const title = "CodeBooth | Real-Time Collaborative Code Editor";
 const description =
-  "Create or join a Sync room to edit and run code together in real time, right in your browser.";
+  "Create or join a CodeBooth room to edit and run code together in real time, right in your browser.";
 const preview = {
   url: new URL("/og-image.png", siteUrl).href,
   width: 1200,
   height: 630,
   type: "image/png",
-  alt: "Sync — Code together, in real time. A collaborative code editor for your browser.",
+  alt: "CodeBooth — Code together, in real time. A collaborative code editor for your browser.",
 };
 
 export const metadata = {
@@ -32,7 +32,7 @@ export const metadata = {
   },
   openGraph: {
     type: "website",
-    siteName: "Sync",
+    siteName: "CodeBooth",
     url: siteUrl.href,
     title,
     description,
