@@ -1,6 +1,9 @@
 "use client";
 import { useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
+
+const editorFont = "'JetBrainsMono Nerd Font Mono'";
+
 const Editor = dynamic(
   async () => {
     const { Editor, loader } = await import("@monaco-editor/react");
@@ -235,6 +238,11 @@ export default function CodingArea({ state, edit, canEdit, run }) {
     runRef.current = run;
   }, [run]);
   const OnMount = (editor, monaco) => {
+    // Monaco may measure the fallback font before the web font loads.
+    document.fonts.load(`1em ${editorFont}`).then(
+      () => monaco.editor.remeasureFonts(),
+      () => undefined,
+    );
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () =>
       runRef.current(),
     );
@@ -294,7 +302,7 @@ export default function CodingArea({ state, edit, canEdit, run }) {
         lineHeight: 24,
         lineNumbersMinChars: 3,
         padding: { top: 14 },
-        fontFamily: "'JetBrainsMono Nerd Font Mono', 'Geist Mono', monospace",
+        fontFamily: `${editorFont}, 'Geist Mono', monospace`,
         wordWrap: "on",
       }}
     />
