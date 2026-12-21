@@ -18,6 +18,12 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "JetBrainsMono Nerd Font Mono";
+  src: url("/fonts/JetBrainsMonoNerdFontMono-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
 @theme {
   --font-sans: Geist, Arial, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
@@ -27,22 +33,20 @@
   --radius-input: 0.375rem;
   --radius-room-tile: 0.625rem;
   --spacing-band: clamp(64px, 8vw, 112px);
-  --spacing-hero: clamp(48px, 4vw, 64px);
+  --spacing-hero: 3rem;
   --spacing-stage: clamp(380px, 40vw, 504px);
   --spacing-stage-image: clamp(328px, 40vw - 52px, 452px);
   --spacing-chat: min(36vw, 390px);
   --spacing-room-control: clamp(27px, 9vw, 38px);
-  --text-hero: clamp(40px, 5.25vw, 64px);
-  --text-intro: clamp(17px, 1.6vw, 20px);
-  --text-band: clamp(32px, 3.4vw, 48px);
-  --text-step: clamp(18px, 2vw, 24px);
-  --text-feature: 1.375rem;
+  --text-hero: clamp(1.875rem, 4vw, 2.25rem);
+  --text-hero--line-height: 1.25;
+  --text-band: clamp(1.625rem, 3vw, 2rem);
+  --text-step: clamp(1.0625rem, 1.75vw, 1.25rem);
   --text-brand: 1.4375rem;
   --text-workspace-brand: 1.3125rem;
   --text-workspace: 0.8125rem;
-  --tracking-display: -0.055em;
+  --tracking-display: -0.035em;
   --tracking-band: -0.045em;
-  --tracking-intro: -0.02em;
   --tracking-step: -0.025em;
   --tracking-feature: -0.03em;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -84,8 +88,6 @@
   --color-stage: var(--stage);
   --color-stage-border: var(--stage-border);
   --color-backdrop: var(--backdrop);
-  --shadow-preview:
-    0 12px 44px -16px var(--surface-shadow), 0 0 0 7px var(--stage);
   --shadow-panel: 0 8px 30px var(--surface-shadow);
   --background-image-preview-glow: radial-gradient(
     ellipse closest-side,
@@ -95,32 +97,6 @@
 }
 
 :root {
-  color-scheme: light;
-  --background: #fafafa;
-  --foreground: #171717;
-  --card: #ffffff;
-  --primary-hover: #333333;
-  --secondary: #f2f2f2;
-  --secondary-foreground: #4d4d4d;
-  --muted-foreground: #606671;
-  --link: #0761d1;
-  --link-foreground: #ffffff;
-  --destructive: #b22530;
-  --border: #e2e4e8;
-  --input: #858b95;
-  --ring: #0761d1;
-  --stage: #edf1f8;
-  --stage-border: #d6deed;
-  --surface-shadow: rgb(32 49 76 / 20%);
-  --mesh: #d5e6ff;
-  --backdrop: rgb(0 0 0 / 35%);
-  --selection: #d6e8ff;
-  --keyword: #7534bc;
-  --string: #106b49;
-  --number: #aa3e10;
-}
-
-.dark {
   color-scheme: dark;
   --background: #0c0d0f;
   --foreground: #f5f6f7;
@@ -139,6 +115,7 @@
   --stage-border: #383f49;
   --surface-shadow: transparent;
   --mesh: #213553;
+  --backdrop: rgb(0 0 0 / 35%);
   --selection: #28446c;
   --keyword: #cdacff;
   --string: #9cdeb8;

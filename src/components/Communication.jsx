@@ -136,7 +136,7 @@ export default function Communication(props) {
     </>
   );
 }
-function Messages({ auth, chat, count, notify, theme }) {
+function Messages({ auth, chat, count, notify }) {
   const [channel, set] = useState();
   const [thread, selectThread] = useState();
   useEffect(() => thread?.activate(), [thread]);
@@ -197,7 +197,7 @@ function Messages({ auth, chat, count, notify, theme }) {
   return slot(
     "messages",
     channel && chat ? (
-      <Chat client={channel.getClient()} theme={"str-chat__theme-" + theme}>
+      <Chat client={channel.getClient()} theme="str-chat__theme-dark">
         <WorkspaceNavigationProvider value={navigation}>
           <WithComponents
             overrides={{

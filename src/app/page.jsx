@@ -1,7 +1,14 @@
 "use client";
 
 import { toast } from "sonner";
-import { Menu, X } from "lucide-react";
+import {
+  CodeXml,
+  Menu,
+  MessageSquare,
+  Play,
+  ScreenShare,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,12 +22,11 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
-import Appearance from "../components/Appearance";
 import { SyncMark } from "../components/icons";
 
 const container = "mx-auto w-full max-w-7xl px-4 sm:px-6 min-[961px]:px-10";
@@ -30,13 +36,17 @@ const heading =
   "max-w-[30ch] text-balance text-band leading-[1.12] font-semibold tracking-band";
 const pill =
   "h-12 rounded-full px-6 text-base motion-safe:active:scale-97 max-md:px-4";
-const link =
-  "py-3 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline";
+const headerLink =
+  "h-13 justify-start rounded-full px-3 text-2xl focus-visible:text-foreground md:h-8 md:text-base";
+const desktopHeaderQuery = "(min-width: 48rem)";
 
-function Brand() {
+function Brand({ className }) {
   return (
     <a
-      className="mr-auto flex items-center gap-2 text-brand font-semibold tracking-tight"
+      className={cn(
+        "mr-auto flex items-center gap-2 font-semibold tracking-tight",
+        className,
+      )}
       href="#top"
     >
       <SyncMark className="size-7" />
@@ -48,59 +58,79 @@ function Brand() {
 function Links({ className, onClick }) {
   return (
     <nav
-      className={cn(
-        "flex items-center gap-8 text-sm font-medium text-secondary-foreground",
-        className,
-      )}
-      onClick={onClick}
+      aria-label="Page sections"
+      className={cn("flex items-center gap-1 text-muted-foreground", className)}
     >
-      <a className={link} href="#features">
-        Features
-      </a>
-      <a className={link} href="#how-it-works">
-        How it works
-      </a>
+      <Button asChild variant="ghost" className={headerLink}>
+        <a href="#features" onClick={onClick}>
+          Features
+        </a>
+      </Button>
+      <Button asChild variant="ghost" className={headerLink}>
+        <a href="#how-it-works" onClick={onClick}>
+          How it works
+        </a>
+      </Button>
     </nav>
   );
 }
 
 function Header({ create }) {
   const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const sectionAfterClose = useRef(null);
+  const createLink = useRef(null);
+
   useEffect(() => {
-    const scroll = () => setScrolled(window.scrollY > 0);
-    const desktop = matchMedia("(min-width: 768px)");
-    const close = () => setOpen(false);
-    scroll();
-    window.addEventListener("scroll", scroll);
-    desktop.addEventListener("change", close);
-    return () => {
-      window.removeEventListener("scroll", scroll);
-      desktop.removeEventListener("change", close);
+    const desktop = matchMedia(desktopHeaderQuery);
+    const close = ({ matches }) => {
+      if (matches) setOpen(false);
     };
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
   }, []);
+
+  function selectSection(event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    sectionAfterClose.current = event.currentTarget.hash;
+    setOpen(false);
+  }
+
+  function restoreFocus(event) {
+    const hash = sectionAfterClose.current;
+    sectionAfterClose.current = null;
+    if (hash) {
+      event.preventDefault();
+      const section = document.getElementById(hash.slice(1));
+      if (location.hash !== hash) history.pushState(null, "", hash);
+      section.scrollIntoView();
+      section.focus({ preventScroll: true });
+    } else if (matchMedia(desktopHeaderQuery).matches) {
+      event.preventDefault();
+      createLink.current?.focus({ preventScroll: true });
+    }
+  }
+
   return (
-    <header
-      className={cn(
-        "top-0 z-10 bg-background md:sticky motion-safe:transition-[margin,box-shadow]",
-        scrolled && "md:mb-3 md:shadow-[0_1px_var(--border)]",
-      )}
-    >
+    <header className="bg-background md:sticky md:top-0 md:z-10">
       <div
         className={cn(
           container,
-          "relative flex h-16 items-center gap-2 motion-safe:transition-[height] md:h-18 md:gap-5",
-          scrolled && "md:h-15",
+          "flex h-14 items-center gap-1.5 md:grid md:h-15 md:grid-cols-[1fr_auto_1fr] md:gap-4",
         )}
       >
-        <Brand />
-        <Links className="absolute left-1/2 hidden -translate-x-1/2 md:flex" />
-        <Appearance className="max-md:hidden" />
-        <Button asChild className={cn(pill, "h-11 px-5 text-sm")}>
-          <a href="#start" onClick={create}>
-            Create room
-          </a>
-        </Button>
+        <Brand className="gap-1.5 text-lg md:text-xl [&_svg]:size-6" />
+        <Links className="hidden md:flex" />
+        <div className="flex items-center gap-2 md:justify-self-end">
+          <Button
+            asChild
+            className="h-11 rounded-full px-3 motion-safe:active:scale-97 md:h-8 md:px-4"
+          >
+            <a ref={createLink} href="#start" onClick={create}>
+              Create room
+            </a>
+          </Button>
+        </div>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button
@@ -109,14 +139,15 @@ function Header({ create }) {
               className="size-11 rounded-full md:hidden"
               aria-label="Open menu"
             >
-              <Menu className="size-5.5" />
+              <Menu className="size-5" />
             </Button>
           </SheetTrigger>
           <SheetContent
             side="left"
             showCloseButton={false}
             aria-describedby={undefined}
-            className="gap-0 bg-background px-5 py-3 shadow-none data-[side=left]:h-dvh data-[side=left]:w-[85%] data-[side=left]:max-w-90 data-[side=left]:border-0 data-[side=left]:sm:max-w-90"
+            onCloseAutoFocus={restoreFocus}
+            className="gap-0 overflow-y-auto bg-background px-5 py-3 shadow-none data-[side=left]:h-dvh data-[side=left]:w-[85%] data-[side=left]:max-w-72 data-[side=left]:border-0 data-[side=left]:sm:max-w-72"
           >
             <SheetTitle className="sr-only">Menu</SheetTitle>
             <SheetClose asChild>
@@ -130,10 +161,9 @@ function Header({ create }) {
               </Button>
             </SheetClose>
             <Links
-              className="my-7 flex-col items-start gap-1 text-xl"
-              onClick={() => setOpen(false)}
+              className="my-7 flex-col items-stretch"
+              onClick={selectSection}
             />
-            <Appearance className="[&_[data-slot=toggle-group-item]]:size-11" />
           </SheetContent>
         </Sheet>
       </div>
@@ -141,49 +171,100 @@ function Header({ create }) {
   );
 }
 
-function Capture({ name, alt = "", hero = false }) {
-  return ["light", "dark"].map((mode) => (
+function Capture({ name, className }) {
+  return (
     <picture
-      key={mode}
-      className={cn(
-        mode === "light" ? "block dark:hidden" : "hidden dark:block",
-        hero
-          ? "aspect-[1056/452] max-[681px]:aspect-[400/535]"
-          : "max-w-full overflow-hidden rounded-input border",
-      )}
+      className={cn("block max-w-full overflow-hidden rounded-input border", className)}
     >
-      {hero && (
-        <source
-          media="(max-width: 680px)"
-          srcSet={`/previews/mobile-${mode}.png`}
-        />
-      )}
-      <img
-        src={`/previews/${name}-${mode}.png`}
-        alt={alt}
-        loading={hero ? "eager" : "lazy"}
-        className={hero ? "w-full rounded-card shadow-preview" : "w-auto"}
-      />
+      <img src={`/previews/${name}-dark.png`} alt="" loading="lazy" className="w-auto" />
     </picture>
-  ));
+  );
 }
 
+function HeroPreview() {
+  return (
+    <div className="relative isolate mx-auto mt-11 motion-safe:animate-settle md:mt-28 [@media(max-width:680px)]:max-w-107.5 before:absolute before:-inset-x-4 before:-top-[12%] before:bottom-0 before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
+      <picture className="relative block aspect-[2112/1440] overflow-hidden rounded-card mask-[linear-gradient(to_bottom,black_75%,transparent)] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:inset-ring-2 after:inset-ring-stage [@media(max-width:680px)]:after:inset-ring-4 [@media(max-width:680px)]:aspect-[800/1176] [@media(width>680px)]:mask-[linear-gradient(to_bottom,black_75%,rgb(0_0_0/65%)_84%,rgb(0_0_0/20%)_89%,transparent_93%)]">
+        <source
+          media="(max-width: 680px)"
+          srcSet="/previews/mobile-dark.png"
+          width={800}
+          height={1176}
+        />
+        <img
+          src="/previews/room-dark.png"
+          alt="A CodeBooth room with teammates, a JavaScript editor, and shared run output."
+          width={2112}
+          height={1440}
+          className="h-full w-full"
+        />
+      </picture>
+    </div>
+  );
+}
+
+const previewPanel =
+  "overflow-hidden rounded-xl border border-stage-border bg-card shadow-[0_24px_40px_-16px_#000] ring-1 ring-white/5";
+
 const features = [
-  [
-    "edit",
-    "Edit together",
-    "Follow every change live and take control when it’s your turn to type.",
-  ],
-  [
-    "output",
-    "Run in the room",
-    "Run JavaScript, Python, Java, or C++ and see the same output as your teammate.",
-  ],
-  [
-    "voice",
-    "Talk while you code",
-    "Talk through a change, share your screen, or discuss a line in chat.",
-  ],
+  {
+    title: "Code together",
+    body: "See edits live and hand off editor control when it’s your teammate’s turn to type.",
+    preview: (
+      <div className={cn(previewPanel, "-rotate-3")}>
+        <Capture name="run" className="aspect-[840/645] rounded-none border-0" />
+        <div className="flex items-center gap-2 border-t bg-background px-3 py-2.5 text-xs font-medium">
+          <CodeXml className="size-4 text-link" />
+          Maya has control
+          <span className="ml-auto rounded-md bg-secondary px-2 py-1 text-secondary-foreground">
+            Take control
+          </span>
+        </div>
+      </div>
+    ),
+  },
+  {
+    title: "Run code together",
+    body: "Run JavaScript, Python, Java, or C++ and see the same output as your teammate.",
+    preview: (
+      <div className={cn(previewPanel, "rotate-2")}>
+        <div className="flex items-center justify-between border-b px-3 py-2.5 text-xs font-medium">
+          <span className="text-secondary-foreground">JavaScript</span>
+          <span className="flex items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-primary-foreground">
+            <Play className="size-3 fill-current" />
+            Run
+          </span>
+        </div>
+        <Capture name="edit" className="rounded-none border-0" />
+        <Capture name="output" className="rounded-none border-x-0 border-b-0 [&_img]:w-full" />
+        <div className="border-t bg-background px-3 py-2.5 text-xs font-medium text-green-300">
+          Run completed
+        </div>
+      </div>
+    ),
+  },
+  {
+    title: "Talk while you code",
+    body: "Talk over voice, share your screen, or discuss a line of code in the room chat.",
+    preview: (
+      <div className="mx-auto w-full max-w-76">
+        <div className={cn(previewPanel, "mr-[13%] -rotate-4")}>
+          <Capture name="voice" className="rounded-none border-0 [&_img]:w-full" />
+          <div className="flex items-center gap-2 border-t px-3 py-2.5 text-xs font-medium text-link">
+            <ScreenShare className="size-4" />
+            Share screen
+          </div>
+        </div>
+        <div className={cn(previewPanel, "relative -mt-1 ml-[13%] rotate-3 px-4 py-3")}>
+          <div className="flex items-center gap-2 text-xs font-medium text-secondary-foreground">
+            <MessageSquare className="size-4 text-link" />
+            Theo in Chat
+          </div>
+          <p className="mt-2 text-sm text-pretty">I’ll share my screen.</p>
+        </div>
+      </div>
+    ),
+  },
 ];
 
 const steps = [
@@ -206,7 +287,7 @@ const steps = [
 
 function Workflow() {
   return (
-    <section id="how-it-works">
+    <section id="how-it-works" tabIndex={-1}>
       <Tabs
         defaultValue={steps[0][0]}
         orientation="vertical"
@@ -362,15 +443,16 @@ const HomePage = () => {
     <div id="top">
       <Header create={start} />
       <main className={container}>
-        <section className="pt-13 text-center md:pt-hero">
-          <h1 className="mx-auto max-w-[13ch] text-balance text-hero leading-[1.08] font-semibold tracking-display md:max-w-none">
-            Code together, in real time.
+        <section className="pt-8 md:pt-hero">
+          <h1 className="text-hero font-medium tracking-display">
+            Code together,{" "}
+            <span className="block text-link">in real time.</span>
           </h1>
-          <p className="mx-auto mt-4 mb-6 max-w-[34ch] text-balance text-intro tracking-intro text-secondary-foreground md:max-w-none">
+          <p className="mt-4 mb-6 max-w-[34ch] text-balance text-base text-secondary-foreground md:max-w-none">
             Edit and run code in one shared browser workspace.
           </p>
-          <div className="flex items-center justify-center gap-3">
-            <Button asChild className={pill}>
+          <div className="flex items-center gap-3">
+            <Button asChild className={cn(pill, "text-sm")}>
               <a href="#start" onClick={start}>
                 Create room
               </a>
@@ -380,7 +462,7 @@ const HomePage = () => {
               variant="outline"
               className={cn(
                 pill,
-                "bg-card hover:bg-secondary dark:border-border dark:bg-card dark:hover:bg-secondary",
+                "bg-card text-sm hover:bg-secondary dark:border-border dark:bg-card dark:hover:bg-secondary",
               )}
             >
               <a href="#start" onClick={(event) => start(event, true)}>
@@ -388,26 +470,38 @@ const HomePage = () => {
               </a>
             </Button>
           </div>
-          <div className="relative isolate mx-auto mt-11 max-w-5xl motion-safe:animate-settle md:mt-12 max-[681px]:max-w-107.5 before:absolute before:-inset-x-4 before:-inset-y-[12%] before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
-            <Capture
-              name="room"
-              hero
-              alt="Maya and Theo in CodeBooth running a JavaScript loop that prints a greeting for each teammate."
-            />
-          </div>
+          <HeroPreview />
         </section>
-        <section className={band} id="features" aria-label="Features">
-          <h2 className={heading}>Inside a CodeBooth room</h2>
-          <div className="grid gap-8 md:grid-cols-3 md:max-[961px]:gap-4">
-            {features.map(([name, title, body]) => (
+        <section
+          className={cn(band, "gap-y-10 pt-14 md:gap-y-16 md:pt-28")}
+          id="features"
+          aria-labelledby="features-heading"
+          tabIndex={-1}
+        >
+          <div className="mx-auto w-full max-w-110 md:max-w-none">
+            <h2
+              id="features-heading"
+              className={cn(heading, "text-3xl font-medium md:text-4xl")}
+            >
+              Inside a CodeBooth room
+            </h2>
+            <p className="mt-2 text-lg text-pretty text-muted-foreground md:text-xl">
+              A shared workspace for pairing, debugging, and teaching.
+            </p>
+          </div>
+          <div className="grid gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3 xl:gap-x-8">
+            {features.map(({ title, body, preview }) => (
               <article
-                key={name}
+                key={title}
                 className="mx-auto w-full max-w-110 md:max-w-none"
               >
-                <Card className="grid h-43 place-items-center rounded-card border-0 bg-secondary p-3 shadow-none ring-0 [&_img]:max-h-36 min-[961px]:h-54 min-[961px]:p-4 min-[961px]:[&_img]:max-h-41">
-                  <Capture name={name} />
+                <Card
+                  aria-hidden="true"
+                  className="aspect-4/5 justify-center rounded-card bg-[radial-gradient(ellipse_at_65%_35%,var(--stage),var(--background)_78%)] px-[8%] py-0 shadow-none ring-1 ring-inset ring-white/7"
+                >
+                  {preview}
                 </Card>
-                <h3 className="mt-4 mb-2 text-balance text-feature leading-tight font-semibold tracking-feature md:mt-6 md:mb-3 md:text-xl min-[961px]:text-2xl">
+                <h3 className="mt-6 mb-2 text-balance text-xl leading-tight font-medium tracking-feature md:text-2xl">
                   {title}
                 </h3>
                 <p className="max-w-[65ch] text-pretty text-secondary-foreground">
@@ -515,9 +609,8 @@ const HomePage = () => {
           "relative flex flex-wrap items-center gap-4 py-8 md:flex-nowrap md:gap-5",
         )}
       >
-        <Brand />
+        <Brand className="text-brand" />
         <Links className="order-3 w-full md:absolute md:left-1/2 md:order-none md:w-auto md:-translate-x-1/2" />
-        <Appearance />
       </footer>
     </div>
   );

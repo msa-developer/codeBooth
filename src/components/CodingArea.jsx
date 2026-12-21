@@ -1,7 +1,9 @@
 "use client";
-import { useRef, useContext, useEffect } from "react";
-import { AppearanceContext } from "./Appearance";
+import { useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
+
+const editorFont = "'JetBrainsMono Nerd Font Mono'";
+
 const Editor = dynamic(
   async () => {
     const { Editor, loader } = await import("@monaco-editor/react");
@@ -194,7 +196,7 @@ const COMPLETIONS = {
   },
 };
 
-function applyTheme(monaco) {
+function defineDarkTheme(monaco) {
   const root = document.documentElement;
   const styles = getComputedStyle(root);
   const token = (name) =>
@@ -202,9 +204,8 @@ function applyTheme(monaco) {
       .getPropertyValue("--" + name)
       .trim()
       .replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
-  const theme = root.dataset.syncTheme;
-  monaco.editor.defineTheme("sync-" + theme, {
-    base: theme === "dark" ? "vs-dark" : "vs",
+  monaco.editor.defineTheme("codebooth-dark", {
+    base: "vs-dark",
     inherit: true,
     rules: Object.entries({
       keyword: "keyword",
@@ -229,22 +230,19 @@ function applyTheme(monaco) {
       "editor.inactiveSelectionBackground": token("selection"),
     },
   });
-  monaco.editor.setTheme("sync-" + theme);
 }
 
 export default function CodingArea({ state, edit, canEdit, run }) {
-  const { theme } = useContext(AppearanceContext);
-  const monacoRef = useRef(null),
-    runRef = useRef(run);
+  const runRef = useRef(run);
   useEffect(() => {
     runRef.current = run;
   }, [run]);
-  useEffect(() => {
-    if (monacoRef.current) applyTheme(monacoRef.current);
-  }, [theme]);
   const OnMount = (editor, monaco) => {
-    monacoRef.current = monaco;
-    applyTheme(monaco);
+    // Monaco may measure the fallback font before the web font loads.
+    document.fonts.load(`1em ${editorFont}`).then(
+      () => monaco.editor.remeasureFonts(),
+      () => undefined,
+    );
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () =>
       runRef.current(),
     );
@@ -290,6 +288,8 @@ export default function CodingArea({ state, edit, canEdit, run }) {
       height="100%"
       language={state.language}
       value={state.code}
+      theme="codebooth-dark"
+      beforeMount={defineDarkTheme}
       onMount={OnMount}
       onChange={(code) => {
         if (canEdit && code !== state.code) edit(code, state.language);
@@ -302,7 +302,7 @@ export default function CodingArea({ state, edit, canEdit, run }) {
         lineHeight: 24,
         lineNumbersMinChars: 3,
         padding: { top: 14 },
-        fontFamily: "Geist Mono, monospace",
+        fontFamily: `${editorFont}, 'Geist Mono', monospace`,
         wordWrap: "on",
       }}
     />
