@@ -388,7 +388,7 @@ const HomePage = () => {
     <div id="top">
       <Header create={start} />
       <main className={container}>
-        <section className="pt-8 pb-6 md:pt-hero md:pb-12">
+        <section className="pt-8 md:pt-hero">
           <h1 className="text-hero font-medium tracking-display">
             Code together,{" "}
             <span className="block text-link">in real time.</span>
@@ -417,7 +417,12 @@ const HomePage = () => {
           </div>
           <HeroPreview />
         </section>
-        <section className={band} id="features" aria-label="Features" tabIndex={-1}>
+        <section
+          className={cn(band, "pt-14 md:pt-28")}
+          id="features"
+          aria-label="Features"
+          tabIndex={-1}
+        >
           <h2 className={heading}>Inside a CodeBooth room</h2>
           <div className="grid gap-8 md:grid-cols-3 md:max-[961px]:gap-4">
             {features.map(([name, title, body]) => (
