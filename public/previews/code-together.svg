@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="600" viewBox="0 0 480 600">
+  <defs>
+    <radialGradient id="stage" cx="62%" cy="36%" r="75%">
+      <stop stop-color="#243955"/>
+      <stop offset="1" stop-color="#0e1117"/>
+    </radialGradient>
+    <linearGradient id="panel" x2="0" y2="1">
+      <stop stop-color="#202936"/>
+      <stop offset="1" stop-color="#131922"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#a5caff" opacity=".19"/>
+    </pattern>
+  </defs>
+  <path fill="url(#stage)" d="M0 0h480v600H0z"/>
+  <path fill="url(#dots)" d="M0 0h480v600H0z"/>
+  <g fill="none" stroke="#83b2f7" opacity=".22">
+    <circle cx="242" cy="287" r="182"/>
+    <circle cx="242" cy="287" r="202" stroke-dasharray="3 8"/>
+    <path d="M57 95h22M68 84v22M399 482h22M410 471v22"/>
+  </g>
+  <rect x="45" y="154" width="392" height="275" rx="16" fill="#090c12" opacity=".62"/>
+  <rect x="38" y="139" width="392" height="275" rx="16" fill="url(#panel)" stroke="#526682"/>
+  <path d="M38 188h392" stroke="#3c4c62"/>
+  <path d="m62 161-5 5 5 5m13-10 5 5-5 5m-4-12-5 14" fill="none" stroke="#a5caff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text x="94" y="172" fill="#dce8fa" font-family="monospace" font-size="15">greet.js</text>
+  <circle cx="359" cy="164" r="12" fill="#28446c"/>
+  <circle cx="392" cy="164" r="12" fill="#493b60"/>
+  <g fill="#ecf4ff" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="700">
+    <text x="359" y="168">M</text>
+    <text x="392" y="168">T</text>
+  </g>
+  <path fill="#94bfff" opacity=".10" d="M49 254h369v31H49z"/>
+  <g fill="#8c9bb0" font-family="monospace" font-size="14">
+    <text x="61" y="230">1</text>
+    <text x="61" y="276">2</text>
+    <text x="61" y="321">3</text>
+    <text x="61" y="366">4</text>
+  </g>
+  <g fill="#edf2f9" font-family="monospace" font-size="18">
+    <text x="92" y="230"><tspan fill="#cdacff">function</tspan> greet(name) {</text>
+    <text x="112" y="276"><tspan fill="#cdacff">return</tspan> <tspan fill="#9cdeb8">`Hi, ${name}!`</tspan>;</text>
+    <text x="92" y="321">}</text>
+    <text x="92" y="366">greet(<tspan fill="#9cdeb8">"Theo"</tspan>);</text>
+  </g>
+  <path d="M328 257v28" stroke="#a5caff" stroke-width="2"/>
+  <path d="M329 285h26a7 7 0 0 1 7 7v12h-33z" fill="#a5caff"/>
+  <text x="345" y="299" fill="#121d2d" font-family="sans-serif" font-size="10" font-weight="700" text-anchor="middle">Maya</text>
+  <rect x="117" y="392" width="286" height="92" rx="14" fill="#0b0f17" opacity=".72"/>
+  <rect x="109" y="382" width="286" height="92" rx="14" fill="#1a2432" stroke="#526b89"/>
+  <circle cx="139" cy="418" r="14" fill="#28446c"/>
+  <text x="139" y="423" text-anchor="middle" fill="#d9e9ff" font-family="sans-serif" font-size="13" font-weight="700">M</text>
+  <text x="162" y="422" fill="#f5f6f7" font-family="sans-serif" font-size="15" font-weight="600">Maya is editing</text>
+  <path d="M137 447h12m-4-4 4 4-4 4" fill="none" stroke="#a5caff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+  <text x="162" y="452" fill="#b9d7ff" font-family="sans-serif" font-size="14">Take control</text>
+</svg>

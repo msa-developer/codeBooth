@@ -196,19 +196,19 @@ function HeroPreview() {
 
 const features = [
   [
-    "edit",
-    "Edit together",
-    "Follow every change live and take control when it’s your turn to type.",
+    "code-together",
+    "Code together",
+    "See edits live and hand off editor control when it’s your teammate’s turn to type.",
   ],
   [
-    "output",
-    "Run in the room",
+    "run-together",
+    "Run code together",
     "Run JavaScript, Python, Java, or C++ and see the same output as your teammate.",
   ],
   [
-    "voice",
+    "talk-together",
     "Talk while you code",
-    "Talk through a change, share your screen, or discuss a line in chat.",
+    "Talk over voice, share your screen, or discuss a line of code in the room chat.",
   ],
 ];
 
@@ -418,22 +418,41 @@ const HomePage = () => {
           <HeroPreview />
         </section>
         <section
-          className={cn(band, "pt-14 md:pt-28")}
+          className={cn(band, "gap-y-10 pt-14 md:gap-y-16 md:pt-28")}
           id="features"
-          aria-label="Features"
+          aria-labelledby="features-heading"
           tabIndex={-1}
         >
-          <h2 className={heading}>Inside a CodeBooth room</h2>
-          <div className="grid gap-8 md:grid-cols-3 md:max-[961px]:gap-4">
+          <div className="mx-auto w-full max-w-110 md:max-w-none">
+            <h2
+              id="features-heading"
+              className={cn(heading, "text-3xl font-medium md:text-4xl")}
+            >
+              Inside a CodeBooth room
+            </h2>
+            <p className="mt-2 text-lg text-pretty text-muted-foreground md:text-xl">
+              A shared workspace for pairing, debugging, and teaching.
+            </p>
+          </div>
+          <div className="grid gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3 xl:gap-x-8">
             {features.map(([name, title, body]) => (
               <article
                 key={name}
                 className="mx-auto w-full max-w-110 md:max-w-none"
               >
-                <Card className="grid h-43 place-items-center rounded-card border-0 bg-secondary p-3 shadow-none ring-0 [&_img]:max-h-36 min-[961px]:h-54 min-[961px]:p-4 min-[961px]:[&_img]:max-h-41">
-                  <Capture name={name} />
+                <Card className="aspect-4/5 rounded-card bg-stage p-0 shadow-none ring-0">
+                  <picture>
+                    <img
+                      src={`/previews/${name}.svg`}
+                      alt=""
+                      width={480}
+                      height={600}
+                      loading="lazy"
+                      className="block h-full w-full"
+                    />
+                  </picture>
                 </Card>
-                <h3 className="mt-4 mb-2 text-balance text-lg leading-tight font-semibold tracking-feature md:mt-6 md:mb-3 md:text-xl">
+                <h3 className="mt-6 mb-2 text-balance text-xl leading-tight font-medium tracking-feature md:text-2xl">
                   {title}
                 </h3>
                 <p className="max-w-[65ch] text-pretty text-secondary-foreground">
