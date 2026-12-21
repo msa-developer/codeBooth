@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
@@ -82,7 +82,16 @@ function Links({ className, onClick }) {
   );
 }
 
+const subscribeToCopyrightYear = () => () => {};
+
 function Footer({ start }) {
+  // Show the year after hydration so cached HTML stays valid across January 1.
+  const year = useSyncExternalStore(
+    subscribeToCopyrightYear,
+    () => new Date().getUTCFullYear(),
+    () => null,
+  );
+
   return (
     <footer className="border-t">
       <div className={cn(pageWidth, sideBorders, "@container bg-card/20")}>
@@ -136,7 +145,7 @@ function Footer({ start }) {
           )}
         >
           <small className="text-sm">
-            © {new Date().getUTCFullYear()} CodeBooth
+            © {year === null ? "" : `${year} `}CodeBooth
           </small>
           <Button asChild variant="ghost" className={cn(footerLink, "-mr-2")}>
             <a href="#top">
