@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
@@ -32,11 +32,15 @@ const pill =
   "h-12 rounded-full px-6 text-base motion-safe:active:scale-97 max-md:px-4";
 const link =
   "py-3 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline";
+const desktopHeaderQuery = "(min-width: 48rem)";
 
-function Brand() {
+function Brand({ className }) {
   return (
     <a
-      className="mr-auto flex items-center gap-2 text-brand font-semibold tracking-tight"
+      className={cn(
+        "mr-auto flex items-center gap-2 text-brand font-semibold tracking-tight",
+        className,
+      )}
       href="#top"
     >
       <SyncMark className="size-7" />
@@ -48,16 +52,16 @@ function Brand() {
 function Links({ className, onClick }) {
   return (
     <nav
+      aria-label="Page sections"
       className={cn(
         "flex items-center gap-8 text-sm font-medium text-secondary-foreground",
         className,
       )}
-      onClick={onClick}
     >
-      <a className={link} href="#features">
+      <a className={link} href="#features" onClick={onClick}>
         Features
       </a>
-      <a className={link} href="#how-it-works">
+      <a className={link} href="#how-it-works" onClick={onClick}>
         How it works
       </a>
     </nav>
@@ -66,41 +70,61 @@ function Links({ className, onClick }) {
 
 function Header({ create }) {
   const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const sectionAfterClose = useRef(null);
+  const createLink = useRef(null);
+
   useEffect(() => {
-    const scroll = () => setScrolled(window.scrollY > 0);
-    const desktop = matchMedia("(min-width: 768px)");
-    const close = () => setOpen(false);
-    scroll();
-    window.addEventListener("scroll", scroll);
-    desktop.addEventListener("change", close);
-    return () => {
-      window.removeEventListener("scroll", scroll);
-      desktop.removeEventListener("change", close);
+    const desktop = matchMedia(desktopHeaderQuery);
+    const close = ({ matches }) => {
+      if (matches) setOpen(false);
     };
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
   }, []);
+
+  function selectSection(event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    sectionAfterClose.current = event.currentTarget.hash;
+    setOpen(false);
+  }
+
+  function restoreFocus(event) {
+    const hash = sectionAfterClose.current;
+    sectionAfterClose.current = null;
+    if (hash) {
+      event.preventDefault();
+      const section = document.getElementById(hash.slice(1));
+      if (location.hash !== hash) history.pushState(null, "", hash);
+      section.scrollIntoView();
+      section.focus({ preventScroll: true });
+    } else if (matchMedia(desktopHeaderQuery).matches) {
+      event.preventDefault();
+      createLink.current?.focus({ preventScroll: true });
+    }
+  }
+
   return (
-    <header
-      className={cn(
-        "top-0 z-10 bg-background md:sticky motion-safe:transition-[margin,box-shadow]",
-        scrolled && "md:mb-3 md:shadow-[0_1px_var(--border)]",
-      )}
-    >
+    <header className="bg-background md:sticky md:top-0 md:z-10">
       <div
         className={cn(
           container,
-          "relative flex h-16 items-center gap-2 motion-safe:transition-[height] md:h-18 md:gap-5",
-          scrolled && "md:h-15",
+          "flex h-16 items-center gap-1.5 md:grid md:h-18 md:grid-cols-[1fr_auto_1fr] md:gap-4",
         )}
       >
-        <Brand />
-        <Links className="absolute left-1/2 hidden -translate-x-1/2 md:flex" />
-        <Appearance className="max-md:hidden" />
-        <Button asChild className={cn(pill, "h-11 px-5 text-sm")}>
-          <a href="#start" onClick={create}>
-            Create room
-          </a>
-        </Button>
+        <Brand className="max-md:gap-1.5 max-md:text-lg max-md:[&_svg]:size-6" />
+        <Links className="hidden text-muted-foreground md:flex" />
+        <div className="flex items-center gap-3 md:justify-self-end">
+          <Appearance className="max-md:hidden" />
+          <Button
+            asChild
+            className="h-11 rounded-full px-3 motion-safe:active:scale-97 md:h-10 md:px-5"
+          >
+            <a ref={createLink} href="#start" onClick={create}>
+              Create room
+            </a>
+          </Button>
+        </div>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
             <Button
@@ -116,7 +140,8 @@ function Header({ create }) {
             side="left"
             showCloseButton={false}
             aria-describedby={undefined}
-            className="gap-0 bg-background px-5 py-3 shadow-none data-[side=left]:h-dvh data-[side=left]:w-[85%] data-[side=left]:max-w-90 data-[side=left]:border-0 data-[side=left]:sm:max-w-90"
+            onCloseAutoFocus={restoreFocus}
+            className="gap-0 overflow-y-auto bg-background px-5 py-3 shadow-none data-[side=left]:h-dvh data-[side=left]:w-[85%] data-[side=left]:max-w-72 data-[side=left]:border-0 data-[side=left]:sm:max-w-72"
           >
             <SheetTitle className="sr-only">Menu</SheetTitle>
             <SheetClose asChild>
@@ -130,8 +155,8 @@ function Header({ create }) {
               </Button>
             </SheetClose>
             <Links
-              className="my-7 flex-col items-start gap-1 text-xl"
-              onClick={() => setOpen(false)}
+              className="my-7 flex-col items-stretch gap-1 text-xl text-muted-foreground"
+              onClick={selectSection}
             />
             <Appearance className="[&_[data-slot=toggle-group-item]]:size-11" />
           </SheetContent>
@@ -206,7 +231,7 @@ const steps = [
 
 function Workflow() {
   return (
-    <section id="how-it-works">
+    <section id="how-it-works" tabIndex={-1}>
       <Tabs
         defaultValue={steps[0][0]}
         orientation="vertical"
@@ -396,7 +421,7 @@ const HomePage = () => {
             />
           </div>
         </section>
-        <section className={band} id="features" aria-label="Features">
+        <section className={band} id="features" aria-label="Features" tabIndex={-1}>
           <h2 className={heading}>Inside a CodeBooth room</h2>
           <div className="grid gap-8 md:grid-cols-3 md:max-[961px]:gap-4">
             {features.map(([name, title, body]) => (
