@@ -1,12 +1,12 @@
 "use client";
 
 import { Toaster as Sonner } from "sonner";
+import { Spinner } from "@/components/ui/spinner";
 import {
   CircleCheckIcon,
   InfoIcon,
   TriangleAlertIcon,
   OctagonXIcon,
-  Loader2Icon,
 } from "lucide-react";
 
 const Toaster = ({ theme = "system", ...props }) => {
@@ -19,7 +19,7 @@ const Toaster = ({ theme = "system", ...props }) => {
         info: <InfoIcon className="size-4" />,
         warning: <TriangleAlertIcon className="size-4" />,
         error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        loading: <Spinner className="size-4" />,
       }}
       style={{
         "--normal-bg": "var(--card)",

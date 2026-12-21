@@ -25,12 +25,17 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { gsap, motionQuery, useGSAP, useMotion } from "@/lib/motion";
+import { ScrollToPlugin } from "gsap/dist/ScrollToPlugin";
+import { ScrollTrigger } from "gsap/dist/ScrollTrigger";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
 import { SyncMark } from "../components/icons";
+
+gsap.registerPlugin(ScrollToPlugin, ScrollTrigger);
 
 const pageWidth = "mx-auto w-full max-w-7xl";
 const container = cn(pageWidth, "px-4 sm:px-6 min-[961px]:px-10");
@@ -40,7 +45,7 @@ const band = cn(framedContainer, "grid gap-8 py-band");
 const heading =
   "max-w-[30ch] text-balance text-band leading-[1.12] font-semibold tracking-band";
 const pill =
-  "h-12 rounded-full px-6 text-base motion-safe:active:scale-97 max-md:px-4";
+  "h-12 rounded-full px-6 text-base max-md:px-4";
 const headerLink =
   "h-13 justify-start rounded-full px-3 text-2xl focus-visible:text-foreground md:h-8 md:text-base";
 const desktopHeaderQuery = "(min-width: 48rem)";
@@ -62,22 +67,42 @@ function Brand({ className }) {
   );
 }
 
-function Links({ className, onClick }) {
+function Links({ className, onClick, activeSection }) {
+  const underline = useRef(null);
+
+  useGSAP(() => {
+    if (!underline.current) return;
+    gsap.to(underline.current, {
+      ...(activeSection && { left: activeSection === "features" ? "25%" : "75%" }),
+      opacity: activeSection ? 1 : 0,
+      duration: matchMedia(motionQuery).matches ? 0.22 : 0,
+      ease: "power2.out",
+      overwrite: true,
+    });
+  }, { dependencies: [activeSection] });
+
   return (
     <nav
       aria-label="Page sections"
-      className={cn("flex items-center gap-1 text-muted-foreground", className)}
+      className={cn("relative flex items-center gap-1 text-muted-foreground", className)}
     >
       <Button asChild variant="ghost" className={headerLink}>
-        <a href="#features" onClick={onClick}>
+        <a href="#features" onClick={onClick} aria-current={activeSection === "features" ? "location" : undefined}>
           Features
         </a>
       </Button>
       <Button asChild variant="ghost" className={headerLink}>
-        <a href="#how-it-works" onClick={onClick}>
+        <a href="#how-it-works" onClick={onClick} aria-current={activeSection === "how-it-works" ? "location" : undefined}>
           How it works
         </a>
       </Button>
+      {activeSection !== undefined && (
+        <span
+          ref={underline}
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-1 left-1/4 h-0.5 w-6 -translate-x-1/2 rounded-full bg-link opacity-0"
+        />
+      )}
     </nav>
   );
 }
@@ -149,7 +174,12 @@ function Footer({ start }) {
           </small>
           <Button asChild variant="ghost" className={cn(footerLink, "-mr-2")}>
             <a href="#top">
-              Back to top <ArrowUp aria-hidden="true" className="size-3.5" />
+              Back to top
+              <ArrowUp
+                aria-hidden="true"
+                className="size-3.5"
+                data-arrow="up"
+              />
             </a>
           </Button>
         </div>
@@ -158,8 +188,11 @@ function Footer({ start }) {
   );
 }
 
-function Header({ create }) {
+function Header({ create, scrollToSection, activeSection }) {
   const [open, setOpen] = useState(false);
+  const [sheetContent, setSheetContent] = useState(null);
+  const overlay = useRef(null);
+  const menuMotion = useRef(null);
   const sectionAfterClose = useRef(null);
   const createLink = useRef(null);
 
@@ -172,11 +205,35 @@ function Header({ create }) {
     return () => desktop.removeEventListener("change", close);
   }, []);
 
+  useMotion(() => {
+    if (!sheetContent) return;
+    const timeline = gsap.timeline({
+      defaults: { duration: 0.2, ease: "power2.out" },
+      onReverseComplete: () => setOpen(false),
+    });
+    timeline
+      .fromTo(overlay.current, { opacity: 0 }, { opacity: 1 }, 0)
+      .fromTo(sheetContent, { opacity: 0, x: -36 }, { opacity: 1, x: 0 }, 0);
+    menuMotion.current = timeline;
+    return () => {
+      menuMotion.current = null;
+      if (timeline.reversed()) setOpen(false);
+    };
+  }, { dependencies: [sheetContent], revertOnUpdate: true });
+
+  function changeMenu(nextOpen) {
+    if (!nextOpen && menuMotion.current?.progress() > 0) {
+      menuMotion.current.reverse();
+      return;
+    }
+    setOpen(nextOpen);
+  }
+
   function selectSection(event) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     sectionAfterClose.current = event.currentTarget.hash;
-    setOpen(false);
+    changeMenu(false);
   }
 
   function restoreFocus(event) {
@@ -186,7 +243,7 @@ function Header({ create }) {
       event.preventDefault();
       const section = document.getElementById(hash.slice(1));
       if (location.hash !== hash) history.pushState(null, "", hash);
-      section.scrollIntoView();
+      scrollToSection(section);
       section.focus({ preventScroll: true });
     } else if (matchMedia(desktopHeaderQuery).matches) {
       event.preventDefault();
@@ -203,18 +260,21 @@ function Header({ create }) {
         )}
       >
         <Brand className="gap-1.5 text-lg md:text-xl [&_svg]:size-6" />
-        <Links className="hidden md:flex" />
+        <Links
+          activeSection={activeSection}
+          className="hidden md:grid md:grid-cols-2 md:[&_a]:justify-center"
+        />
         <div className="flex items-center gap-2 md:justify-self-end">
           <Button
             asChild
-            className="h-11 rounded-full px-3 motion-safe:active:scale-97 md:h-8 md:px-4"
+            className="h-11 rounded-full px-3 md:h-8 md:px-4"
           >
             <a ref={createLink} href="#start" onClick={create}>
               Create room
             </a>
           </Button>
         </div>
-        <Sheet open={open} onOpenChange={setOpen}>
+        <Sheet open={open} onOpenChange={changeMenu}>
           <SheetTrigger asChild>
             <Button
               variant="ghost"
@@ -226,6 +286,8 @@ function Header({ create }) {
             </Button>
           </SheetTrigger>
           <SheetContent
+            ref={setSheetContent}
+            overlayRef={overlay}
             side="left"
             showCloseButton={false}
             aria-describedby={undefined}
@@ -266,7 +328,7 @@ function Capture({ name, className }) {
 
 function HeroPreview() {
   return (
-    <div className="relative isolate mx-auto mt-11 motion-safe:animate-settle md:mt-28 [@media(max-width:680px)]:max-w-107.5 before:absolute before:-inset-x-4 before:-top-[12%] before:bottom-0 before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
+    <div data-hero-preview className="relative isolate mx-auto mt-11 md:mt-28 [@media(max-width:680px)]:max-w-107.5 before:absolute before:-inset-x-4 before:-top-[12%] before:bottom-0 before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
       <picture className="relative block aspect-[2112/1440] overflow-hidden rounded-card mask-[linear-gradient(to_bottom,black_75%,transparent)] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:inset-ring-2 after:inset-ring-stage [@media(max-width:680px)]:after:inset-ring-4 [@media(max-width:680px)]:aspect-[800/1176] [@media(width>680px)]:mask-[linear-gradient(to_bottom,black_75%,rgb(0_0_0/65%)_84%,rgb(0_0_0/20%)_89%,transparent_93%)]">
         <source
           media="(max-width: 680px)"
@@ -368,6 +430,22 @@ const steps = [
   ],
 ];
 
+function WorkflowPreview({ children }) {
+  const preview = useRef(null);
+
+  useMotion(() => {
+    gsap.from(preview.current, {
+      opacity: 0.6, duration: 0.18, ease: "power2.out", clearProps: "opacity",
+    });
+  });
+
+  return (
+    <Card ref={preview} data-step-preview className="grid h-80 place-items-center rounded-card bg-[radial-gradient(ellipse_at_50%_60%,var(--stage),var(--background)_88%)] p-4 ring-border/70 sm:h-96 md:h-stage md:p-6">
+      {children}
+    </Card>
+  );
+}
+
 function Workflow() {
   return (
     <section
@@ -407,7 +485,7 @@ function Workflow() {
             <TabsTrigger
               key={name}
               value={name}
-              className="group/step grid h-auto min-h-12 w-full grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 rounded-input px-3 py-3 text-left text-(length:--text-step) leading-6 tracking-step whitespace-normal text-muted-foreground transition-colors hover:bg-card focus-visible:transition-none after:hidden data-active:bg-card! motion-reduce:transition-none md:min-h-14 md:px-4 md:py-4"
+              className="group/step grid h-auto min-h-12 w-full grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 rounded-input px-3 py-3 text-left text-(length:--text-step) leading-6 tracking-step whitespace-normal text-muted-foreground hover:bg-card after:hidden data-active:bg-card! md:min-h-14 md:px-4 md:py-4"
             >
               <span aria-hidden="true" className="text-sm leading-6 tabular-nums group-data-active/step:text-link">
                 {index + 1}
@@ -428,7 +506,7 @@ function Workflow() {
             className="min-w-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring md:col-start-2 md:row-span-3 md:row-start-1"
           >
             <p className="sr-only">{description}</p>
-            <Card className="grid h-80 place-items-center rounded-card bg-[radial-gradient(ellipse_at_50%_60%,var(--stage),var(--background)_88%)] p-4 ring-border/70 sm:h-96 md:h-stage md:p-6">
+            <WorkflowPreview>
               <Capture
                 name={name}
                 className={cn(
@@ -439,7 +517,7 @@ function Workflow() {
                     : "[&_img]:max-h-71 sm:[&_img]:max-h-87 md:[&_img]:max-h-stage-image",
                 )}
               />
-            </Card>
+            </WorkflowPreview>
           </TabsContent>
         ))}
       </Tabs>
@@ -456,6 +534,48 @@ const HomePage = () => {
   const [roomName, setRoomName] = useState("");
   const nav = useRouter();
   const [roomInfo, setRoomInfo] = useState(null); // null = unknown/checking
+  const [activeSection, setActiveSection] = useState(null);
+  const landing = useRef(null);
+  const { contextSafe } = useGSAP({ scope: landing });
+
+  useGSAP(() => {
+    for (const [section, next] of [["features", "how-it-works"], ["how-it-works", "start"]]) {
+      const update = ({ isActive }) => setActiveSection((current) => {
+        if (isActive) return section;
+        return current === section ? null : current;
+      });
+      ScrollTrigger.create({
+        trigger: `#${section}`,
+        start: "top 35%",
+        endTrigger: `#${next}`,
+        end: "top 35%",
+        onToggle: update,
+        onRefresh: update,
+      });
+    }
+  }, { scope: landing });
+
+  useMotion(() => {
+    gsap.from("[data-hero-preview]", {
+      opacity: 0, y: 6, duration: 0.42, ease: "power3.out", clearProps: "opacity,transform",
+    });
+  }, { scope: landing });
+
+  const scrollToSection = contextSafe((section) => {
+    gsap.killTweensOf(window, "scrollTo");
+    if (!matchMedia(motionQuery).matches) {
+      section.scrollIntoView();
+      return;
+    }
+    const offsetY =
+      (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) +
+      (parseFloat(getComputedStyle(section).scrollMarginTop) || 0);
+    gsap.to(window, {
+      scrollTo: { y: section, offsetY, autoKill: true },
+      duration: 0.45,
+      ease: "power2.inOut",
+    });
+  });
 
   /* Ask the server whether this room ID exists (debounced while typing). */
   useEffect(() => {
@@ -539,14 +659,26 @@ const HomePage = () => {
     event.preventDefault();
     if (!join && !NewId.trim()) CreateId();
     if (location.hash !== "#start") history.pushState(null, "", "#start");
-    document.getElementById("start").scrollIntoView();
+    scrollToSection(document.getElementById("start"));
     document
       .getElementById(join ? "room-id" : "room-name")
       .focus({ preventScroll: true });
   }
+  function navigateSection(event) {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href^="#"]');
+    if (!link) return;
+    const section = document.getElementById(link.hash.slice(1));
+    if (!section) return;
+    event.preventDefault();
+    if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+    section.focus({ preventScroll: true });
+    scrollToSection(section);
+  }
+
   return (
-    <div id="top">
-      <Header create={start} />
+    <div id="top" ref={landing} onClick={navigateSection} tabIndex={-1}>
+      <Header create={start} scrollToSection={scrollToSection} activeSection={activeSection} />
       <main>
         <section className={cn(framedContainer, "pt-8 md:pt-hero")}>
           <h1 className="text-hero font-medium tracking-display">
@@ -594,7 +726,9 @@ const HomePage = () => {
               A shared workspace for pairing, debugging, and teaching.
             </p>
           </div>
-          <div className="grid gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3 xl:gap-x-8">
+          <div
+            className="grid gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3 xl:gap-x-8"
+          >
             {features.map(({ title, body, preview }) => (
               <article
                 key={title}
@@ -708,7 +842,10 @@ const HomePage = () => {
                     disabled={!ready}
                   >
                     {action === "create" ? "Create room" : "Join room"}
-                    <ArrowRight aria-hidden="true" />
+                    <ArrowRight
+                      aria-hidden="true"
+                      data-arrow="right"
+                    />
                   </Button>
                   <p
                     role="status"

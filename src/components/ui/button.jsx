@@ -1,10 +1,13 @@
+"use client";
+
 import * as React from "react";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
 import { Slot } from "radix-ui";
+import { gsap, useMotion } from "@/lib/motion";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -49,12 +52,50 @@ function Button({
   variant = "default",
   size = variant === "workspace" ? "workspace" : "default",
   asChild = false,
+  ref,
   ...props
 }) {
   const Comp = asChild ? Slot.Root : "button";
+  const element = React.useRef(null);
+  React.useImperativeHandle(ref, () => element.current);
+
+  useMotion(() => {
+    const button = element.current;
+    if (!button) return;
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const press = gsap.quickTo(button, "y", { duration: 0.12, ease: "power2.out" });
+
+    button.addEventListener("pointerdown", (event) => {
+      if (event.button === 0 && !button.hasAttribute("aria-haspopup")) press(1);
+    }, options);
+    for (const event of ["pointerup", "pointercancel", "pointerleave", "blur"]) {
+      button.addEventListener(event, () => {
+        if (press.tween.isActive() || gsap.getProperty(button, "y")) press(0);
+      }, options);
+    }
+
+    const arrow = button.querySelector("[data-arrow]");
+    if (arrow) {
+      const up = arrow.dataset.arrow === "up";
+      const nudge = gsap.quickTo(arrow, up ? "y" : "x", {
+        duration: 0.18, ease: "power2.out",
+      });
+      function updateArrow() {
+        const active = button.matches(":hover, :focus-visible") && !button.disabled;
+        nudge(active ? (up ? -3 : 3) : 0);
+      }
+      for (const event of ["pointerenter", "pointerleave", "focus", "blur"]) {
+        button.addEventListener(event, updateArrow, options);
+      }
+    }
+
+    return () => listeners.abort();
+  }, { dependencies: [Comp], revertOnUpdate: true });
 
   return (
     <Comp
+      ref={element}
       data-slot="button"
       data-variant={variant}
       data-size={size}
