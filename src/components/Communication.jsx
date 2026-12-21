@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, useRef } from "react";
+import { Component, useEffect, useEffectEvent, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   StreamVideo,
@@ -34,6 +34,14 @@ import {
   Maximize,
   Phone,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 import { post } from "@/services/useRoom";
 import "@stream-io/video-react-sdk/dist/css/styles.css";
 import "stream-chat-react/css/index.css";
@@ -68,14 +76,15 @@ export default function Communication(props) {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, props.token]);
   if (!auth)
     return (
       <>
         {slot(
           "media",
           auth === null ? (
-            <button
+            <Button
+              variant="workspace"
               title="Retry call and chat"
               onClick={() => {
                 set();
@@ -84,7 +93,7 @@ export default function Communication(props) {
             >
               <PhoneOff />
               <span>Retry call</span>
-            </button>
+            </Button>
           ) : (
             <Phone />
           ),
@@ -114,9 +123,13 @@ export default function Communication(props) {
         ) : (
           slot(
             "media",
-            <button title="Retry call" onClick={() => retry(attempt + 1)}>
+            <Button
+              variant="workspace"
+              title="Retry call"
+              onClick={() => retry(attempt + 1)}
+            >
               <PhoneOff />
-            </button>,
+            </Button>,
           )
         )}
       </Boundary>
@@ -124,8 +137,7 @@ export default function Communication(props) {
   );
 }
 function Messages({ auth, chat, count, notify, theme }) {
-  const [channel, set] = useState(),
-    open = useRef(chat);
+  const [channel, set] = useState();
   const [thread, selectThread] = useState();
   useEffect(() => thread?.activate(), [thread]);
   const navigation = {
@@ -147,7 +159,12 @@ function Messages({ auth, chat, count, notify, theme }) {
     openThreads: thread ? [thread] : [],
   };
 
-  open.current = chat;
+  const announceMessage = useEffectEvent((event) => {
+    if (!chat && event.user?.id !== auth.user.id) {
+      count((value) => value + 1);
+      notify("New message from " + event.user?.name);
+    }
+  });
   useEffect(() => {
     let active = true;
     const client = new StreamChat(auth.key);
@@ -159,11 +176,7 @@ function Messages({ auth, chat, count, notify, theme }) {
         await room.watch();
         if (!active) return;
         room.on("message.new", (e) => {
-          if (!active || e.user?.id === auth.user.id) return;
-          if (!open.current) {
-            count((v) => v + 1);
-            notify("New message from " + e.user?.name);
-          }
+          if (active) announceMessage(e);
         });
         set(room);
       })
@@ -174,13 +187,13 @@ function Messages({ auth, chat, count, notify, theme }) {
       active = false;
       ready.finally(() => client.disconnectUser());
     };
-  }, []);
+  }, [auth]);
   useEffect(() => {
     if (chat && channel) {
       count(0);
       channel.markRead().catch(() => {});
     }
-  }, [chat, channel]);
+  }, [chat, channel, count]);
   return slot(
     "messages",
     channel && chat ? (
@@ -214,7 +227,7 @@ function Messages({ auth, chat, count, notify, theme }) {
     ),
   );
 }
-function Meeting({ auth, ...props }) {
+function Meeting({ auth, notify, ...props }) {
   const [joined, join] = useState(true),
     [session, set] = useState();
   useEffect(() => {
@@ -234,7 +247,7 @@ function Meeting({ auth, ...props }) {
     })().catch(() => {
       if (active) {
         join(false);
-        props.notify("Could not join the call. You can keep coding.");
+        notify("Could not join the call. You can keep coding.");
       }
     });
     return () => {
@@ -244,14 +257,14 @@ function Meeting({ auth, ...props }) {
         .catch(() => {})
         .finally(() => client.disconnectUser());
     };
-  }, [joined]);
+  }, [auth, joined, notify]);
   if (!joined)
     return slot(
       "media",
-      <button title="Join call" onClick={() => join(true)}>
+      <Button variant="workspace" title="Join call" onClick={() => join(true)}>
         <Phone />
         <span>Join call</span>
-      </button>,
+      </Button>,
     );
   if (!session) return slot("media", <Phone />);
   return (
@@ -260,6 +273,7 @@ function Meeting({ auth, ...props }) {
         <Controls
           {...props}
           call={session.call}
+          notify={notify}
           leave={() => {
             set();
             join(false);
@@ -284,8 +298,15 @@ function Controls({ s, send, notify, call, leave }) {
     share = useScreenShareState(),
     speaker = useSpeakerState(),
     status = useCallCallingState();
-  const [settings, toggle] = useState(false),
-    [watch, view] = useState(true);
+  const [settings, toggle] = useState(false);
+  const [presentation, setPresentation] = useState({
+    id: s.presenter,
+    watch: true,
+  });
+  if (presentation.id !== s.presenter) {
+    setPresentation({ id: s.presenter, watch: true });
+  }
+  const { watch } = presentation;
   const mine = s.presenter === s.self,
     screen = all.find((p) => p.userId === s.presenter && hasScreenShare(p));
   const attempt = (fn) =>
@@ -294,12 +315,13 @@ function Controls({ s, send, notify, call, leave }) {
       .catch(() =>
         notify("Device unavailable. Check permissions and try again."),
       );
+  const stopSharing = useEffectEvent(() => send("stop"));
   useEffect(() => {
     if (!mine) return;
     let active = true;
     call.screenShare.enable().catch(() => {
       if (active) {
-        send("stop");
+        stopSharing();
         notify("Screen sharing cancelled or unavailable.");
       }
     });
@@ -307,13 +329,10 @@ function Controls({ s, send, notify, call, leave }) {
       active = false;
       call.screenShare.disable().catch(() => {});
     };
-  }, [mine]);
+  }, [call.screenShare, mine, notify]);
   useEffect(() => {
-    if (share.isEnabled) return () => send("stop");
+    if (share.isEnabled) return () => stopSharing();
   }, [share.isEnabled]);
-  useEffect(() => {
-    view(true);
-  }, [s.presenter]);
   return (
     <>
       <ParticipantsAudio
@@ -324,41 +343,47 @@ function Controls({ s, send, notify, call, leave }) {
         <>
           {status !== "joined" && <p>{status}</p>}
           {all.map((p) => (
-            <div
+            <Card
               key={p.sessionId}
-              className={"tile " + (p.isSpeaking ? "speaking" : "")}
+              className={cn(
+                "m-3 block gap-0 overflow-hidden rounded-room-tile border-2 border-transparent bg-secondary p-0 text-inherit shadow-none ring-0",
+                p.isSpeaking && "border-link",
+              )}
             >
               {hasVideo(p) && <ParticipantView participant={p} muteAudio />}
-              <b>
+              <b className="flex items-center gap-2.5 p-2 [&_svg]:size-4.25 [&_svg]:shrink-0">
                 {hasAudio(p) ? <Mic /> : <MicOff />}
                 {hasVideo(p) ? <Video /> : <VideoOff />}
                 {p.name}
               </b>
-            </div>
+            </Card>
           ))}
         </>,
       )}
       {slot(
         "media",
         <>
-          <button
+          <Button
+            variant="workspace"
             title="Microphone"
             aria-pressed={mic.isEnabled}
             onClick={() => attempt(() => call.microphone.toggle())}
           >
             {mic.isEnabled ? <Mic /> : <MicOff />}
             <span>Mic</span>
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="workspace"
             title="Camera"
             aria-pressed={cam.isEnabled}
             onClick={() => attempt(() => call.camera.toggle())}
           >
             {cam.isEnabled ? <Video /> : <VideoOff />}
             <span>Camera</span>
-          </button>
+          </Button>
           {navigator.mediaDevices?.getDisplayMedia && (
-            <button
+            <Button
+              variant="workspace"
               title={mine ? "Stop sharing" : "Share screen"}
               disabled={!!s.presenter && !mine}
               aria-pressed={mine}
@@ -366,21 +391,29 @@ function Controls({ s, send, notify, call, leave }) {
             >
               <ScreenShare />
               <span>{mine ? "Stop" : "Share"}</span>
-            </button>
+            </Button>
           )}
-          <button title="Devices" onClick={() => toggle(!settings)}>
+          <Button
+            variant="workspace"
+            title="Devices"
+            onClick={() => toggle(!settings)}
+          >
             <Settings />
-          </button>
+          </Button>
           {settings && (
-            <div className="devices">
+            <Card className="absolute bottom-full z-10 block rounded-xl border bg-card p-3.5 shadow-panel ring-0 max-room:left-[10%]">
               {[
                 ["Microphone", mic, call.microphone],
                 ["Camera", cam, call.camera],
                 ["Speaker", speaker, call.speaker],
               ].map(([label, state, manager]) => (
-                <label key={label}>
+                <Label
+                  key={label}
+                  className="my-1.5 flex max-w-65 flex-col items-start gap-1.25 text-inherit leading-normal font-normal"
+                >
                   {label}
-                  <select
+                  <NativeSelect
+                    className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
                     disabled={!state.devices.length}
                     value={state.selectedDevice || ""}
                     onChange={(e) => {
@@ -388,53 +421,60 @@ function Controls({ s, send, notify, call, leave }) {
                       attempt(() => manager.select(id));
                     }}
                   >
-                    <option value="" disabled>
+                    <NativeSelectOption value="" disabled>
                       Default
-                    </option>
+                    </NativeSelectOption>
                     {state.devices.map((d, i) => (
-                      <option key={i} value={d.deviceId}>
+                      <NativeSelectOption key={i} value={d.deviceId}>
                         {d.label || label + " " + (i + 1)}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
-                </label>
+                  </NativeSelect>
+                </Label>
               ))}
-            </div>
+            </Card>
           )}
-          <button
+          <Button
+            variant="workspace"
             title="Leave call"
-            className="exit"
+            className="text-call-exit"
             onClick={() => {
               if (mine) send("stop");
               leave();
             }}
           >
             <PhoneOff />
-          </button>
+          </Button>
         </>,
       )}
       {screen &&
         slot(
           "switcher",
-          <button onClick={() => view(!watch)}>
+          <Button
+            variant="workspace"
+            className="max-room:px-1.5"
+            onClick={() => setPresentation({ ...presentation, watch: !watch })}
+          >
             {watch ? "Show code" : "Watch " + screen.name}
-          </button>,
+          </Button>,
         )}
       {screen &&
         watch &&
         slot(
           "presentation",
-          <div className="screen">
+          <div className="absolute inset-0 z-5 bg-black [&_video]:object-contain!">
             <ParticipantView
               participant={screen}
               trackType="screenShareTrack"
               muteAudio
             />
-            <button
+            <Button
+              variant="workspace"
+              className="absolute top-2.5 right-2.5"
               onClick={(e) => e.currentTarget.parentNode.requestFullscreen()}
             >
               {screen.name} is presenting <Maximize />
-            </button>
+            </Button>
           </div>,
         )}
     </>

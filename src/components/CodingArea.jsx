@@ -210,21 +210,21 @@ function applyTheme(monaco) {
       keyword: "keyword",
       string: "string",
       number: "number",
-      comment: "color-muted",
-      identifier: "color-ink",
-      delimiter: "color-ink-2",
-      type: "color-accent",
+      comment: "muted-foreground",
+      identifier: "foreground",
+      delimiter: "secondary-foreground",
+      type: "link",
     }).map(([tokenName, color]) => ({
       token: tokenName,
       foreground: token(color).slice(1),
     })),
     colors: {
-      "editor.background": token("color-paper-2"),
-      "editor.foreground": token("color-ink"),
-      "editor.lineHighlightBackground": token("color-paper-3"),
-      "editorLineNumber.foreground": token("color-muted"),
-      "editorLineNumber.activeForeground": token("color-ink"),
-      "editorCursor.foreground": token("color-accent"),
+      "editor.background": token("card"),
+      "editor.foreground": token("foreground"),
+      "editor.lineHighlightBackground": token("secondary"),
+      "editorLineNumber.foreground": token("muted-foreground"),
+      "editorLineNumber.activeForeground": token("foreground"),
+      "editorCursor.foreground": token("link"),
       "editor.selectionBackground": token("selection"),
       "editor.inactiveSelectionBackground": token("selection"),
     },
@@ -236,7 +236,9 @@ export default function CodingArea({ state, edit, canEdit, run }) {
   const { theme } = useContext(AppearanceContext);
   const monacoRef = useRef(null),
     runRef = useRef(run);
-  runRef.current = run;
+  useEffect(() => {
+    runRef.current = run;
+  }, [run]);
   useEffect(() => {
     if (monacoRef.current) applyTheme(monacoRef.current);
   }, [theme]);

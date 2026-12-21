@@ -1,7 +1,17 @@
 "use client";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, useContext } from "react";
-import { useToast } from "@chakra-ui/react";
+import { toast } from "sonner";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import {
   Users,
   Copy,
@@ -19,15 +29,21 @@ import Appearance, { AppearanceContext } from "@/components/Appearance";
 import { SyncMark } from "@/components/icons";
 import CodingArea, { LANGUAGES } from "@/components/CodingArea";
 import { useRoom, post } from "@/services/useRoom";
-import "./room.css";
+const frame =
+  "flex h-dvh flex-col overflow-hidden bg-card text-sm leading-normal text-foreground";
+const bar =
+  "flex h-13.5 shrink-0 items-center justify-between gap-0.75 border-b px-1.75 font-semibold room:gap-2.5 room:px-3.5";
+const chrome =
+  "flex shrink-0 items-center gap-1 bg-background p-1.5 room:gap-2.5 room:px-4.5 room:py-2.5";
 const Communication = dynamic(() => import("@/components/Communication"), {
   ssr: false,
 });
+function notify(description) {
+  toast(description, { duration: 2600, position: "top-center" });
+}
+
 export default function Workspace() {
   const id = decodeURIComponent(useParams().id);
-  const toast = useToast(),
-    notify = (description) =>
-      toast({ description, duration: 2600, position: "top" });
   const {
     state: s,
     error,
@@ -46,10 +62,14 @@ export default function Workspace() {
     [height, resize] = useState(155);
   if (error || !s)
     return (
-      <div className="waiting">
+      <div className={cn(frame, "items-center justify-center gap-4.5")}>
         <span role="status">{error || "Connecting to room…"}</span>
-        {error && <button onClick={() => location.reload()}>Try again</button>}
-        <a href="/">Return home</a>
+        {error && (
+          <Button variant="ghost" onClick={() => location.reload()}>
+            Try again
+          </Button>
+        )}
+        <Link href="/">Return home</Link>
       </div>
     );
   const mine = s.owner === s.self,
@@ -67,14 +87,15 @@ export default function Workspace() {
     else toggle(!people);
   }
   return (
-    <div className={"studio mobile-" + mobile}>
-      <header>
-        <strong>
+    <div className={frame}>
+      <header className={cn(chrome, "border-b")}>
+        <strong className="hidden items-center gap-1.25 border-r pr-4 text-workspace-brand leading-none font-bold tracking-[-1px] room:flex [&_svg]:size-6.5 [&_svg]:text-link">
           <SyncMark />
           Sync
         </strong>
-        <b>{sessionStorage.getItem("roomName")}</b>
-        <button
+        <b className="truncate">{sessionStorage.getItem("roomName")}</b>
+        <Button
+          variant="workspace"
           title="Copy ID"
           onClick={() =>
             navigator.clipboard
@@ -83,30 +104,58 @@ export default function Workspace() {
           }
         >
           <Copy />
-          <span>Copy ID</span>
-        </button>
-        <small className={online ? "live" : ""}>
+          <span className="hidden room:inline">Copy ID</span>
+        </Button>
+        <small
+          className={cn(
+            "ml-auto text-[smaller] whitespace-nowrap text-muted-foreground",
+            online &&
+              "before:mr-1.5 before:inline-block before:size-2 before:rounded-full before:bg-connected",
+          )}
+        >
           {online ? "Connected" : "Reconnecting…"}
         </small>
-        <Appearance />
-        <button className="exit" title="Leave room" onClick={leave}>
+        <Appearance className="hidden room:flex" />
+        <Button
+          variant="workspace"
+          className="text-call-exit"
+          title="Leave room"
+          onClick={leave}
+        >
           <LogOut />
-          <span>Leave room</span>
-        </button>
+          <span className="hidden room:inline">Leave room</span>
+        </Button>
       </header>
-      <div className="panes">
-        <aside className={"roster " + (people ? "" : "collapsed")}>
-          <div className="bar">
+      <div className="flex min-h-0 flex-1">
+        <aside
+          className={cn(
+            "w-full shrink-0 flex-col overflow-auto bg-background room:w-45 room:border-r room-wide:w-56.25",
+            mobile === "people" ? "flex" : "hidden",
+            people ? "room:block" : "room:hidden",
+          )}
+        >
+          <div className={bar}>
             Participants · {s.people.length}
-            <button onClick={() => panel("people")} title="Close participants">
+            <Button
+              variant="workspace"
+              onClick={() => panel("people")}
+              title="Close participants"
+            >
               <X />
-            </button>
+            </Button>
           </div>
           <div id="tiles" />
           {s.people.map((p) => (
-            <div className="person" key={p.id}>
-              <i>{p.name[0].toUpperCase()}</i>
-              <span>
+            <div
+              className="flex items-center gap-2.5 px-3.5 py-2.25 [&_svg]:size-4.25 [&_svg]:shrink-0 [&_svg]:text-link"
+              key={p.id}
+            >
+              <Avatar className="size-8 shrink-0 border border-stage-border">
+                <AvatarFallback className="bg-stage text-inherit">
+                  {p.name[0].toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <span className="truncate">
                 {p.name}
                 {p.id === s.self ? " (you)" : ""}
               </span>
@@ -120,31 +169,38 @@ export default function Workspace() {
             </div>
           ))}
         </aside>
-        <main>
-          <div className="bar">
-            <select
+        <main
+          className={cn(
+            "min-w-0 flex-1 flex-col room:flex",
+            mobile === "code" ? "flex" : "hidden",
+          )}
+        >
+          <div className={bar}>
+            <NativeSelect
+              className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
               aria-label="Language"
               disabled={!mine || !online}
               value={s.language}
               onChange={(e) => edit(s.code, e.target.value)}
             >
               {LANGUAGES.map((l) => (
-                <option key={l.id} value={l.id}>
+                <NativeSelectOption key={l.id} value={l.id}>
                   {l.label}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
             <div id="switcher" />
-            <button
-              className="primary"
+            <Button
+              variant="workspace"
+              className="bg-link text-link-foreground hover:bg-link max-room:px-1.5"
               disabled={!online || !s.code.trim() || s.running}
               onClick={run}
             >
               <Play />
               {s.running ? "Running…" : "Run"}
-            </button>
+            </Button>
           </div>
-          <section>
+          <section className="relative min-h-0 flex-1 overflow-hidden [&_.monaco-editor_.overflow-guard:focus-within]:outline-2 [&_.monaco-editor_.overflow-guard:focus-within]:-outline-offset-2 [&_.monaco-editor_.overflow-guard:focus-within]:outline-ring">
             <CodingArea
               state={s}
               canEdit={mine && online}
@@ -153,20 +209,25 @@ export default function Workspace() {
             />
             <div id="presentation" />
           </section>
-          <div className="owner">
+          <div className="flex min-h-11 items-center gap-2.5 border-t bg-background px-4 py-1.5 text-workspace [&_svg]:size-4.25 [&_svg]:shrink-0 [&_svg]:text-link">
             <CodeXml />
             {mine
               ? "You have control"
               : owner.name + (s.typing ? " is typing…" : " is editing")}
             {!mine && (
-              <button disabled={!online} onClick={() => send("take")}>
+              <Button
+                variant="workspace"
+                className="ml-auto h-7.5 text-link"
+                disabled={!online}
+                onClick={() => send("take")}
+              >
                 Take control
-              </button>
+              </Button>
             )}
           </div>
-          <div
-            className="divider"
-            role="separator"
+          <Separator
+            decorative={false}
+            className="cursor-ns-resize touch-none hover:bg-link data-[orientation=horizontal]:h-1"
             aria-label="Resize output"
             onPointerDown={(e) => e.target.setPointerCapture(e.pointerId)}
             onPointerMove={(e) => {
@@ -180,45 +241,76 @@ export default function Workspace() {
                 );
             }}
           />
-          <div className="output" style={{ height }}>
-            <b>
+          <Card
+            className="block h-(--output-height) max-h-[55%] shrink-0 overflow-auto rounded-none border-0 bg-card px-4.5 py-3 text-inherit shadow-none ring-0"
+            style={{ "--output-height": `${height}px` }}
+          >
+            <b className="flex items-center gap-2.5 [&_svg]:size-4.25 [&_svg]:shrink-0">
               <Terminal />
               Output
             </b>
-            <pre>{s.output || "Run code to see output here."}</pre>
-          </div>
+            <pre className="mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap">
+              {s.output || "Run code to see output here."}
+            </pre>
+          </Card>
         </main>
-        <aside className={"messages " + (chat ? "" : "collapsed")}>
-          <div className="bar">
+        <aside
+          className={cn(
+            "w-full shrink-0 flex-col overflow-auto bg-background room:w-chat room:border-l",
+            mobile === "chat" ? "flex" : "hidden",
+            chat ? "room:flex" : "room:hidden",
+          )}
+        >
+          <div className={bar}>
             Chat
-            <button title="Close chat" onClick={() => panel("chat")}>
+            <Button
+              variant="workspace"
+              title="Close chat"
+              onClick={() => panel("chat")}
+            >
               <X />
-            </button>
+            </Button>
           </div>
-          <div id="messages" />
+          <div
+            id="messages"
+            className={String.raw`relative flex min-h-0 flex-1 [&>p]:m-3 [&_.str-chat]:w-full [&_.str-chat]:min-w-0 [&_.str-chat\_\_thread]:absolute [&_.str-chat\_\_thread]:inset-0 [&_.str-chat\_\_thread]:z-4`}
+          />
         </aside>
       </div>
-      <footer>
-        <button title="Participants" onClick={() => panel("people")}>
+      <footer
+        className={cn(
+          chrome,
+          "relative min-h-13.5 justify-center border-t room:min-h-16.25 max-room:[&_[data-slot=button]]:w-room-control max-room:[&_[data-slot=button]]:px-0 max-room-wide:[&_[data-slot=button]>span]:hidden",
+        )}
+      >
+        <Button
+          variant="workspace"
+          title="Participants"
+          aria-label="Participants"
+          onClick={() => panel("people")}
+        >
           <Users />
           <span>{s.people.length}</span>
-        </button>
-        <div id="media" />
-        <button
+        </Button>
+        <div id="media" className="flex items-center gap-1 room:gap-2.5" />
+        <Button
+          variant="workspace"
           title="Raise or lower hand"
+          aria-label="Raise or lower hand"
           aria-pressed={!!me.hand}
           onClick={() => send("hand")}
         >
           <Hand />
           <span>Hand</span>
-        </button>
-        <button title="React" onClick={() => pick(!emoji)}>
+        </Button>
+        <Button variant="workspace" title="React" onClick={() => pick(!emoji)}>
           <Smile />
-        </button>
+        </Button>
         {emoji && (
-          <div className="emojis">
+          <Card className="absolute bottom-full z-10 flex flex-row gap-1 rounded-xl border bg-card p-3.5 shadow-panel ring-0">
             {["👍", "🎉", "❤️", "😂"].map((emoji) => (
-              <button
+              <Button
+                variant="workspace"
                 key={emoji}
                 onClick={() => {
                   send("emoji", { emoji });
@@ -226,15 +318,21 @@ export default function Workspace() {
                 }}
               >
                 {emoji}
-              </button>
+              </Button>
             ))}
-          </div>
+          </Card>
         )}
-        <button title="Chat" aria-pressed={chat} onClick={() => panel("chat")}>
+        <Button
+          variant="workspace"
+          title="Chat"
+          aria-label="Chat"
+          aria-pressed={chat}
+          onClick={() => panel("chat")}
+        >
           <MessageSquare />
           <span>Chat</span>
           {unread || ""}
-        </button>
+        </Button>
       </footer>
       <Communication
         key={s.self}

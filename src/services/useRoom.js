@@ -19,7 +19,8 @@ export async function post(path, body) {
 export function useRoom(roomId, notify) {
   const [state, set] = useState(),
     [online, status] = useState(false),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [token, setToken] = useState();
   const ref = useRef({}),
     key = "sync:" + roomId;
   useEffect(() => {
@@ -53,6 +54,7 @@ export function useRoom(roomId, notify) {
         if (done) return;
         sessionStorage.setItem(key, token);
         current.token = token;
+        setToken(token);
         ws = new WebSocket(
           (location.protocol === "https:" ? "wss://" : "ws://") +
             location.host +
@@ -125,7 +127,7 @@ export function useRoom(roomId, notify) {
       clearTimeout(handshake);
       ws?.close();
     };
-  }, [roomId]);
+  }, [key, notify, roomId]);
   function send(type, fields = {}) {
     const { ws, state } = ref.current;
     if (ws?.readyState === 1 && state)
@@ -162,5 +164,5 @@ export function useRoom(roomId, notify) {
       location.replace("/");
     }
   }
-  return { state, error, online, edit, leave, send, token: ref.current.token };
+  return { state, error, online, edit, leave, send, token };
 }
