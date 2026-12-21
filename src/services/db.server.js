@@ -1,13 +1,21 @@
-import { drizzle } from "drizzle-orm/neon-http";
+import { attachDatabasePool } from "@vercel/functions";
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
 
 let db;
 
 export function getDb() {
-  const { DATABASE_URL } = process.env;
-  if (!DATABASE_URL?.trim()) {
-    throw new Error("Neon requires DATABASE_URL. Set it in .env.local or the server environment.");
+  if (!db) {
+    const { DATABASE_URL } = process.env;
+    if (!DATABASE_URL?.trim()) throw new Error("Missing DATABASE_URL");
+    const pool = new pg.Pool({
+      connectionString: DATABASE_URL,
+      max: 8,
+      connectionTimeoutMillis: 5000,
+    });
+    pool.on("error", () => console.error("Idle database connection failed"));
+    if (process.env.VERCEL) attachDatabasePool(pool);
+    db = drizzle(pool);
   }
-
-  db ??= drizzle(DATABASE_URL);
   return db;
 }

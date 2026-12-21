@@ -38,3 +38,9 @@ test("existing id with wrong name flags mismatch", () => {
 test("existing room with empty stored name allows join", () => {
   assert.equal(c("abc", "Sprint", { exists: true, name: "" }), "join");
 });
+
+test("a failed room lookup is distinct from an available room ID", () => {
+  assert.equal(classifyRoom({
+    roomId: "room", roomName: "Test", serverRoom: { error: "Unavailable" },
+  }), "unavailable");
+});

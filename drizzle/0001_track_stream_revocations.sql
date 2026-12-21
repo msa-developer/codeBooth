@@ -1,0 +1,1 @@
+ALTER TABLE "sync_cleanup" ADD COLUMN "released_users" text[] DEFAULT '{}' NOT NULL;

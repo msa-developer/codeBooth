@@ -667,7 +667,7 @@ const HomePage = () => {
       });
       return;
     }
-    if (action !== "join" && action !== "create") {
+    if (action !== "join" && action !== "create" && action !== "unavailable") {
       toast.error(
         action === "nameMismatch"
           ? "Room ID is in use with a different room name. Fix the name or create a new ID."
@@ -677,7 +677,7 @@ const HomePage = () => {
       return;
     }
     // Enter can beat the debounced lookup. Check before navigating in that case.
-    if (!roomInfo) {
+    if (!roomInfo || roomInfo.error) {
       const form = event.currentTarget;
       const info = await lookup(NewId.trim());
       if (
@@ -687,6 +687,10 @@ const HomePage = () => {
         form.elements.username.value !== user
       )
         return;
+      if (info.error) {
+        setRoomInfo(info);
+        return;
+      }
       if (
         info &&
         classifyRoom({ roomId: NewId, roomName, serverRoom: info }) ===
@@ -702,7 +706,7 @@ const HomePage = () => {
   };
 
   const ready =
-    Boolean(user.trim()) && (action === "join" || action === "create");
+    Boolean(user.trim()) && (action === "join" || action === "create" || action === "unavailable");
 
   function start(event, join = false) {
     event.preventDefault();
@@ -890,7 +894,7 @@ const HomePage = () => {
                     type="submit"
                     disabled={!ready}
                   >
-                    {action === "create" ? "Create room" : "Join room"}
+                    {action === "unavailable" ? "Retry room lookup" : action === "create" ? "Create room" : "Join room"}
                     <ArrowRight
                       aria-hidden="true"
                       data-arrow="right"
@@ -904,7 +908,7 @@ const HomePage = () => {
                       ? "Room found. Ready to join."
                       : action === "create"
                         ? "Your room will open when you continue."
-                        : ""}
+                        : roomInfo?.error || ""}
                   </p>
                 </div>
               </form>
@@ -923,6 +927,9 @@ function lookup(id) {
   return fetch("/api/rooms/status?roomId=" + encodeURIComponent(id), {
     signal: AbortSignal.timeout(3000),
   })
-    .then((r) => r.json())
-    .catch(() => null);
+    .then(async (response) => {
+      if (!response.ok) throw new Error("Room lookup failed");
+      return response.json();
+    })
+    .catch(() => ({ error: "Room lookup is unavailable. Try again shortly." }));
 }

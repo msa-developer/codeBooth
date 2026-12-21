@@ -1,19 +1,12 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "./db.server.js";
 import { getStreamClient } from "./stream.server.js";
 import { inngest } from "./inngest.js";
+import { sweepRooms, withMember } from "./activeRooms.js";
+import { roomMembers } from "./schema.js";
 
-let ready;
 const query = (statement) => getDb().execute(statement);
-async function init() {
-  ready ??= query(sql`CREATE TABLE IF NOT EXISTS sync_cleanup (
- id uuid primary key, users text[] default '{}', expires timestamptz not null,
- closing boolean default false, tasks jsonb default '{}')`).catch((e) => {
-    ready = null;
-    throw e;
-  });
-  await ready;
-}
+
 function resources(id) {
   const client = getStreamClient();
   return {
@@ -22,117 +15,107 @@ function resources(id) {
     channel: client.chat.channel("sync", id),
   };
 }
-function enqueue(r, job) {
-  const pending = r.queue.then(job);
-  r.queue = pending.catch(() =>
-    console.warn("Stream operation deferred or unavailable"),
-  );
-  return pending;
-}
-export function authorize(p) {
-  const r = p.room;
-  return enqueue(r, async () => {
-    const { client, channel, call } = resources(r.id);
-    if (!p.ready) {
-      await init();
-      const row =
-        await query(sql`INSERT INTO sync_cleanup(id,users,expires) VALUES(${r.id},ARRAY[${p.id}::text],now()+interval '5 minutes')
- ON CONFLICT(id) DO UPDATE SET users=array_append(array_remove(sync_cleanup.users,${p.id}),${p.id}),expires=excluded.expires WHERE NOT sync_cleanup.closing RETURNING id`);
-      if (!row.rows.length) throw Error();
-      r.tracked = true;
-      await client.upsertUsers([{ id: p.id, name: p.name }]);
-      if (!p.chat)
-        try {
-          if (!r.channel) {
-            await channel.getOrCreate({
-              data: { created_by_id: p.id, members: [{ user_id: p.id }] },
-            });
-            r.channel = true;
-          } else await channel.update({ add_members: [{ user_id: p.id }] });
-          p.chat = true;
-        } catch {
-          console.warn("Chat membership unavailable");
-        }
-      if (!p.video)
-        try {
-          const members = [{ user_id: p.id }];
-          if (!r.call) {
-            await call.getOrCreate({
-              data: {
-                created_by_id: p.id,
-                members,
-                settings_override: {
-                  recording: { mode: "disabled" },
-                  transcription: {
-                    mode: "disabled",
-                    closed_caption_mode: "disabled",
-                  },
-                  audio: { default_device: "speaker", mic_default_on: false },
-                  video: { camera_default_on: false },
-                },
+export async function authorize(token) {
+  // Commit the cleanup record before contacting Stream so interrupted requests
+  // still leave enough information to delete any resources they created.
+  const tracked = await withMember(token, async (tx, room, member) => {
+    if (!member.online) return { status: 403 };
+    await tx.execute(sql`INSERT INTO sync_cleanup(id,users,expires)
+      VALUES(${room.id},ARRAY[${member.id}::text],now()+interval '5 minutes')
+      ON CONFLICT(id) DO UPDATE SET users=array_append(array_remove(sync_cleanup.users,${member.id}),${member.id})`);
+    return { id: member.id };
+  });
+  if (!tracked?.id) return tracked || { status: 401 };
+
+  return (await withMember(token, async (tx, room, member) => {
+    if (!member.online) return { status: 403 };
+    const { client, channel, call } = resources(room.id);
+    const user = { id: member.id, name: member.name };
+    let { chat, video } = member;
+    if (!chat || !video) {
+      await client.upsertUsers([user]);
+      const members = [{ user_id: member.id }];
+      const [chatResult, videoResult] = await Promise.allSettled([
+        chat || (async () => {
+          await channel.getOrCreate({ data: { created_by_id: member.id, members } });
+          await channel.update({ add_members: members });
+        })(),
+        video || (async () => {
+          await call.getOrCreate({
+            data: {
+              created_by_id: member.id,
+              members,
+              settings_override: {
+                recording: { mode: "disabled" },
+                transcription: { mode: "disabled", closed_caption_mode: "disabled" },
+                audio: { default_device: "speaker", mic_default_on: false },
+                video: { camera_default_on: false },
               },
-            });
-            r.call = true;
-          } else await call.updateCallMembers({ update_members: members });
-          p.video = true;
-        } catch {
-          console.warn("Video membership unavailable");
-        }
-      if (!p.chat && !p.video) throw Error();
-      p.ready = p.chat && p.video;
+            },
+          });
+          await call.updateCallMembers({ update_members: members });
+        })(),
+      ]);
+      chat = chatResult.status === "fulfilled";
+      video = videoResult.status === "fulfilled";
+      if (!chat && !video) throw new Error("Stream membership unavailable");
+      await tx.update(roomMembers).set({ chat, video }).where(eq(roomMembers.id, member.id));
     }
     return {
-      chat: !!p.chat,
-      video: !!p.video,
-      key: process.env.STREAM_API_KEY,
-      id: r.id,
-      user: { id: p.id, name: p.name },
+      chat, video, key: process.env.STREAM_API_KEY, id: room.id, user,
       token: client.generateUserToken({
-        user_id: p.id,
-        validity_in_seconds: 300,
-        call_cids: ["sync:" + r.id],
+        user_id: member.id, validity_in_seconds: 300, call_cids: ["sync:" + room.id],
       }),
     };
-  });
+  })) || { status: 401 };
 }
-export function release(p) {
-  const r = p.room;
-  enqueue(r, async () => {
-    if (!r.tracked) return;
-    const { channel, call } = resources(r.id);
-    await Promise.allSettled([
-      channel.update({ remove_members: [p.id] }),
-      call.updateCallMembers({ remove_members: [p.id] }),
-      call.kickUser({ user_id: p.id }),
+
+export async function release(roomId, getResources = resources) {
+  const { rows } = await query(sql`
+    SELECT c.id AS room_id, tracked.id
+    FROM sync_cleanup c
+    JOIN rooms ON rooms.id = c.id
+    CROSS JOIN LATERAL unnest(c.users) AS tracked(id)
+    WHERE NOT c.closing AND NOT (tracked.id = ANY(c.released_users))
+      AND NOT EXISTS (
+        SELECT 1 FROM room_members WHERE room_id = c.id AND id = tracked.id::uuid
+      )
+      ${roomId ? sql`AND c.id = ${roomId}` : sql``}
+  `);
+  const ignoreMissing = async (operation) => {
+    try {
+      await operation;
+    } catch (error) {
+      if (error.metadata?.responseCode !== 404) throw error;
+    }
+  };
+  const results = await Promise.allSettled(rows.map(async ({ room_id: id, id: userId }) => {
+    const { channel, call } = getResources(id);
+    const operations = await Promise.allSettled([
+      ignoreMissing(channel.update({ remove_members: [userId] })),
+      (async () => {
+        // Existing call tokens can grant access after membership is removed.
+        await ignoreMissing(call.blockUser({ user_id: userId }));
+        await ignoreMissing(call.updateCallMembers({ remove_members: [userId] }));
+        await ignoreMissing(call.kickUser({ user_id: userId }));
+      })(),
     ]);
-  });
-}
-export async function heartbeat(rooms) {
-  try {
-    for (const r of rooms)
-      if (r.tracked && !r.closed)
-        await query(
-          sql`UPDATE sync_cleanup SET expires=now()+interval '5 minutes' WHERE id=${r.id} AND NOT closing`,
-        );
-  } catch {
-    console.warn("Room lease renewal failed");
+    const failure = operations.find((result) => result.status === "rejected");
+    if (failure) throw failure.reason;
+    await query(sql`UPDATE sync_cleanup
+      SET released_users = array_append(released_users, ${userId})
+      WHERE id = ${id} AND NOT closing AND NOT (${userId} = ANY(released_users))`);
+  }));
+  if (results.some((result) => result.status === "rejected")) {
+    throw new Error("Stream membership release will retry");
   }
 }
-export function close(r) {
-  enqueue(r, async () => {
-    if (!r.tracked) return;
-    await query(
-      sql`UPDATE sync_cleanup SET closing=true,expires=now() WHERE id=${r.id}`,
-    );
-    await sweep();
-  });
-}
+
 export async function sweep() {
   if (!process.env.DATABASE_URL) return;
-  await init();
   const { rows } =
     await query(sql`UPDATE sync_cleanup SET closing=true,expires=now()+interval '2 minutes'
- WHERE id IN (SELECT id FROM sync_cleanup WHERE expires<=now() LIMIT 10 FOR UPDATE SKIP LOCKED) RETURNING *`);
+ WHERE id IN (SELECT id FROM sync_cleanup WHERE expires<=now() AND NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.id=sync_cleanup.id) LIMIT 10 FOR UPDATE SKIP LOCKED) RETURNING *`);
   for (const row of rows) await cleanup(row);
 }
 function failed(result) {
@@ -205,7 +188,9 @@ export async function cleanup(
 }
 export const recover = inngest.createFunction(
   { id: "room-cleanup", triggers: [{ cron: "* * * * *" }] },
-  async () => {
-    await sweep();
+  async ({ step }) => {
+    await step.run("expire-room-members", sweepRooms);
+    await step.run("delete-stream-resources", sweep);
+    await step.run("release-stream-members", () => release());
   },
 );
