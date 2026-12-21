@@ -1,7 +1,14 @@
 "use client";
 
 import { toast } from "sonner";
-import { Menu, X } from "lucide-react";
+import {
+  CodeXml,
+  Menu,
+  MessageSquare,
+  Play,
+  ScreenShare,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -164,9 +171,11 @@ function Header({ create }) {
   );
 }
 
-function Capture({ name }) {
+function Capture({ name, className }) {
   return (
-    <picture className="block max-w-full overflow-hidden rounded-input border">
+    <picture
+      className={cn("block max-w-full overflow-hidden rounded-input border", className)}
+    >
       <img src={`/previews/${name}-dark.png`} alt="" loading="lazy" className="w-auto" />
     </picture>
   );
@@ -194,22 +203,68 @@ function HeroPreview() {
   );
 }
 
+const previewPanel =
+  "overflow-hidden rounded-xl border border-stage-border bg-card shadow-[0_24px_40px_-16px_#000] ring-1 ring-white/5";
+
 const features = [
-  [
-    "code-together",
-    "Code together",
-    "See edits live and hand off editor control when it’s your teammate’s turn to type.",
-  ],
-  [
-    "run-together",
-    "Run code together",
-    "Run JavaScript, Python, Java, or C++ and see the same output as your teammate.",
-  ],
-  [
-    "talk-together",
-    "Talk while you code",
-    "Talk over voice, share your screen, or discuss a line of code in the room chat.",
-  ],
+  {
+    title: "Code together",
+    body: "See edits live and hand off editor control when it’s your teammate’s turn to type.",
+    preview: (
+      <div className={cn(previewPanel, "-rotate-3")}>
+        <Capture name="run" className="aspect-[840/645] rounded-none border-0" />
+        <div className="flex items-center gap-2 border-t bg-background px-3 py-2.5 text-xs font-medium">
+          <CodeXml className="size-4 text-link" />
+          Maya has control
+          <span className="ml-auto rounded-md bg-secondary px-2 py-1 text-secondary-foreground">
+            Take control
+          </span>
+        </div>
+      </div>
+    ),
+  },
+  {
+    title: "Run code together",
+    body: "Run JavaScript, Python, Java, or C++ and see the same output as your teammate.",
+    preview: (
+      <div className={cn(previewPanel, "rotate-2")}>
+        <div className="flex items-center justify-between border-b px-3 py-2.5 text-xs font-medium">
+          <span className="text-secondary-foreground">JavaScript</span>
+          <span className="flex items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-primary-foreground">
+            <Play className="size-3 fill-current" />
+            Run
+          </span>
+        </div>
+        <Capture name="edit" className="rounded-none border-0" />
+        <Capture name="output" className="rounded-none border-x-0 border-b-0 [&_img]:w-full" />
+        <div className="border-t bg-background px-3 py-2.5 text-xs font-medium text-green-300">
+          Run completed
+        </div>
+      </div>
+    ),
+  },
+  {
+    title: "Talk while you code",
+    body: "Talk over voice, share your screen, or discuss a line of code in the room chat.",
+    preview: (
+      <div className="mx-auto w-full max-w-76">
+        <div className={cn(previewPanel, "mr-[13%] -rotate-4")}>
+          <Capture name="voice" className="rounded-none border-0 [&_img]:w-full" />
+          <div className="flex items-center gap-2 border-t px-3 py-2.5 text-xs font-medium text-link">
+            <ScreenShare className="size-4" />
+            Share screen
+          </div>
+        </div>
+        <div className={cn(previewPanel, "relative -mt-1 ml-[13%] rotate-3 px-4 py-3")}>
+          <div className="flex items-center gap-2 text-xs font-medium text-secondary-foreground">
+            <MessageSquare className="size-4 text-link" />
+            Theo in Chat
+          </div>
+          <p className="mt-2 text-sm text-pretty">I’ll share my screen.</p>
+        </div>
+      </div>
+    ),
+  },
 ];
 
 const steps = [
@@ -435,22 +490,16 @@ const HomePage = () => {
             </p>
           </div>
           <div className="grid gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3 xl:gap-x-8">
-            {features.map(([name, title, body]) => (
+            {features.map(({ title, body, preview }) => (
               <article
-                key={name}
+                key={title}
                 className="mx-auto w-full max-w-110 md:max-w-none"
               >
-                <Card className="aspect-4/5 rounded-card bg-stage p-0 shadow-none ring-0">
-                  <picture>
-                    <img
-                      src={`/previews/${name}.svg`}
-                      alt=""
-                      width={480}
-                      height={600}
-                      loading="lazy"
-                      className="block h-full w-full"
-                    />
-                  </picture>
+                <Card
+                  aria-hidden="true"
+                  className="aspect-4/5 justify-center rounded-card bg-[radial-gradient(ellipse_at_65%_35%,var(--stage),var(--background)_78%)] px-[8%] py-0 shadow-none ring-1 ring-inset ring-white/7"
+                >
+                  {preview}
                 </Card>
                 <h3 className="mt-6 mb-2 text-balance text-xl leading-tight font-medium tracking-feature md:text-2xl">
                   {title}
