@@ -175,7 +175,7 @@ function Capture({ name }) {
 function HeroPreview() {
   return (
     <div className="relative isolate mx-auto mt-11 motion-safe:animate-settle md:mt-28 [@media(max-width:680px)]:max-w-107.5 before:absolute before:-inset-x-4 before:-top-[12%] before:bottom-0 before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
-      <picture className="relative block aspect-[2112/1440] overflow-hidden rounded-card mask-[linear-gradient(to_bottom,black_75%,transparent)] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:inset-ring-2 after:inset-ring-stage [@media(max-width:680px)]:after:inset-ring-4 [@media(max-width:680px)]:aspect-[800/1176]">
+      <picture className="relative block aspect-[2112/1440] overflow-hidden rounded-card mask-[linear-gradient(to_bottom,black_75%,transparent)] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:inset-ring-2 after:inset-ring-stage [@media(max-width:680px)]:after:inset-ring-4 [@media(max-width:680px)]:aspect-[800/1176] [@media(width>680px)]:mask-[linear-gradient(to_bottom,black_75%,rgb(0_0_0/65%)_84%,rgb(0_0_0/20%)_89%,transparent_93%)]">
         <source
           media="(max-width: 680px)"
           srcSet="/previews/mobile-dark.png"
