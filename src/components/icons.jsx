@@ -1,13 +1,14 @@
+const half = "M128 8V88L96 120V200C48 200 8 158 8 104C8 51 51 8 104 8Z";
+
 export const SyncMark = (props) => (
   <svg
-    viewBox="0 0 72 72"
+    viewBox="0 0 256 256"
     fill="currentColor"
     aria-hidden="true"
     focusable="false"
     {...props}
   >
-    <path d="M21 4H51L58 11V21L43 30L36 26L29 30L14 21V11Z
-             M2.5 31L11 26L26 35V43L33 47V65L24.5 70L14.5 67.5L0 41Z
-             M69.5 31L61 26L46 35V43L39 47V65L47.5 70L57.5 67.5L72 41Z" />
+    <path d={half} />
+    <path d={half} transform="rotate(180 128 128)" />
   </svg>
 );
