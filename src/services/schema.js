@@ -40,6 +40,7 @@ export const roomMembers = pgTable("room_members", {
 export const syncCleanup = pgTable("sync_cleanup", {
   id: uuid().primaryKey(),
   users: text().array().default(sql`'{}'`),
+  releasedUsers: text("released_users").array().notNull().default(sql`'{}'`),
   expires: time("expires").notNull(),
   closing: boolean().default(false),
   tasks: jsonb().default({}),

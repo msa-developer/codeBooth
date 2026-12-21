@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "./db.server.js";
-import { roomMembers } from "./schema.js";
+import { roomMembers, syncCleanup } from "./schema.js";
+import { release } from "./resources.js";
 import {
   applyMessage, connectMember, disconnectMember, joinRoom, leaveRoom, roomSnapshot,
   roomStatus, runRoom, sweepRooms,
@@ -119,4 +120,82 @@ integration("a concurrent join and final leave always leave the joining member i
   assert.equal((await roomSnapshot(second)).owner, second.memberId);
   await leaveRoom(second.token);
   assert.equal((await roomStatus(input.roomId)).exists, false);
+});
+
+integration("a room with no active leases starts fresh before the cleanup job runs", async (t) => {
+  const input = room();
+  const first = await join(input);
+  t.after(() => leaveRoom(first.token));
+  await applyMessage(first.token, first.connectionId, {
+    type: "edit", epoch: 0, revision: 0, code: "previous code", language: "javascript",
+  });
+  await runRoom(first.token, async () => "previous output");
+  await disconnectMember(first.token, first.connectionId);
+  await getDb().update(roomMembers).set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(roomMembers.id, first.memberId));
+
+  assert.deepEqual(await roomStatus(input.roomId), { exists: false, name: "" });
+  assert.equal((await joinRoom({ ...input, token: first.token })).status, 401);
+  const fresh = await join({ ...input, roomName: "New room" });
+  t.after(() => leaveRoom(fresh.token));
+  assert.notEqual(fresh.roomId, first.roomId);
+  const snapshot = await roomSnapshot(fresh);
+  assert.equal(snapshot.owner, fresh.memberId);
+  assert.equal(snapshot.code, "");
+  assert.equal(snapshot.output, "");
+});
+
+integration("Stream revocation is retried after a member has been removed", async (t) => {
+  const input = room();
+  const departed = await join(input);
+  const remaining = await join(input);
+  t.after(async () => {
+    await leaveRoom(departed.token);
+    await leaveRoom(remaining.token);
+    await getDb().delete(syncCleanup).where(eq(syncCleanup.id, departed.roomId));
+  });
+  await getDb().insert(syncCleanup).values({
+    id: departed.roomId,
+    users: [departed.memberId, remaining.memberId],
+    expires: new Date(),
+  });
+  assert.equal(await leaveRoom(departed.token), departed.roomId);
+
+  const calls = [];
+  let failChat = true;
+  const mock = (id) => {
+    assert.equal(id, departed.roomId);
+    return {
+      channel: {
+        async update({ remove_members }) {
+          assert.deepEqual(remove_members, [departed.memberId]);
+          calls.push("chat");
+          if (failChat) throw new Error("Stream unavailable");
+        },
+      },
+      call: {
+        async updateCallMembers({ remove_members }) {
+          assert.deepEqual(remove_members, [departed.memberId]);
+          calls.push("video");
+        },
+        async blockUser({ user_id }) {
+          assert.equal(user_id, departed.memberId);
+          calls.push("block");
+        },
+        async kickUser({ user_id }) {
+          assert.equal(user_id, departed.memberId);
+          calls.push("kick");
+        },
+      },
+    };
+  };
+  await assert.rejects(release(departed.roomId, mock), /will retry/);
+  failChat = false;
+  await release(undefined, mock);
+  await release(undefined, mock);
+  assert.deepEqual(calls, ["chat", "block", "video", "kick", "chat", "block", "video", "kick"]);
+  const [tracked] = await getDb().select().from(syncCleanup)
+    .where(eq(syncCleanup.id, departed.roomId));
+  assert.deepEqual(tracked.releasedUsers, [departed.memberId]);
+  assert.deepEqual(tracked.users, [departed.memberId, remaining.memberId]);
 });

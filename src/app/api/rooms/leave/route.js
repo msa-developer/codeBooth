@@ -4,7 +4,7 @@ import { release } from "@/services/resources";
 import { roomPost } from "@/services/roomHttp";
 
 export const POST = roomPost(async ({ token }) => {
-  const members = await leaveRoom(token);
-  if (members.length) after(() => release(members));
+  const roomId = await leaveRoom(token);
+  if (roomId) after(() => release(roomId));
   return {};
 });

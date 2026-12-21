@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, lte, sql } from "drizzle-orm";
 import { getDb } from "./db.server.js";
 import { rooms, roomMembers, syncCleanup } from "./schema.js";
 
@@ -32,8 +32,12 @@ export async function roomStatus(publicId) {
   if (typeof publicId !== "string" || publicId.length > 100 || publicId.includes("\0")) {
     return { exists: false, name: "" };
   }
-  const [room] = await getDb().select({ name: rooms.name }).from(rooms)
-    .where(eq(rooms.publicId, publicId));
+  const db = getDb();
+  const [room] = await db.select({ name: rooms.name }).from(rooms)
+    .where(and(eq(rooms.publicId, publicId), exists(
+      db.select({ id: roomMembers.id }).from(roomMembers)
+        .where(and(roomMembersOf(rooms.id), active)),
+    )));
   return { exists: !!room, name: room?.name || "" };
 }
 
@@ -55,6 +59,7 @@ export async function joinRoom({ roomId, roomName, username, token }) {
       return room.name === roomName ? member : { status: 409 };
     }
 
+    if (room) room = await prune(tx, room);
     if (room && room.name !== roomName) return { status: 409 };
     const id = randomUUID();
     if (!room) {
@@ -150,14 +155,14 @@ async function prune(tx, room, memberId) {
   const removed = await tx.delete(roomMembers).where(and(roomMembersOf(room.id), memberId
     ? sql`(${roomMembers.id} = ${memberId} OR ${roomMembers.expiresAt} <= ${now})`
     : lte(roomMembers.expiresAt, now))).returning({ id: roomMembers.id });
-  if (!removed.length) return [];
+  if (!removed.length) return room;
   const people = await tx.select({ id: roomMembers.id, online: sql`coalesce(${connected}, false)` })
     .from(roomMembers).where(roomMembersOf(room.id)).orderBy(asc(roomMembers.joinedAt));
   if (!people.length) {
     await tx.update(syncCleanup).set({ closing: true, expires: now }).where(eq(syncCleanup.id, room.id));
     await tx.delete(rooms).where(roomIs(room.id));
     await notify(tx, { ...room, version: room.version + 1 });
-    return [];
+    return;
   }
   const changes = {};
   if (!people.some((p) => p.id === room.owner)) {
@@ -167,26 +172,25 @@ async function prune(tx, room, memberId) {
   }
   if (!people.some((p) => p.id === room.presenter && p.online)) changes.presenter = null;
   await update(tx, room, changes);
-  return removed.map(({ id }) => ({ id, roomId: room.id }));
+  return room;
 }
 
 export async function leaveRoom(token) {
-  const removed = await withMember(token, (tx, room, member) => prune(tx, room, member.id),
-    { includeExpired: true });
-  return removed || [];
+  return withMember(token, async (tx, room, member) => {
+    const remainingRoom = await prune(tx, room, member.id);
+    return remainingRoom?.id;
+  }, { includeExpired: true });
 }
 
 export async function sweepRooms() {
   const expired = await getDb().selectDistinct({ id: roomMembers.roomId }).from(roomMembers)
     .where(lte(roomMembers.expiresAt, now)).limit(100);
-  const removed = [];
   for (const { id } of expired) {
-    removed.push(...await getDb().transaction(async (tx) => {
+    await getDb().transaction(async (tx) => {
       const [room] = await tx.select().from(rooms).where(roomIs(id)).for("update", { skipLocked: true });
-      return room ? prune(tx, room) : [];
-    }));
+      if (room) await prune(tx, room);
+    });
   }
-  return removed;
 }
 
 export async function applyMessage(token, connectionId, message) {

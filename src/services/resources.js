@@ -70,19 +70,45 @@ export async function authorize(token) {
   })) || { status: 401 };
 }
 
-export async function release(members) {
-  if (!members.length || !process.env.STREAM_API_SECRET) return;
-  await Promise.allSettled(members.map(async ({ id, roomId }) => {
-    const tracked = await query(sql`SELECT id FROM sync_cleanup WHERE id=${roomId}
-      AND ${id} = ANY(users) AND NOT closing`);
-    if (!tracked.rows.length) return;
-    const { channel, call } = resources(roomId);
-    await Promise.allSettled([
-      channel.update({ remove_members: [id] }),
-      call.updateCallMembers({ remove_members: [id] }),
-      call.kickUser({ user_id: id }),
+export async function release(roomId, getResources = resources) {
+  const { rows } = await query(sql`
+    SELECT c.id AS room_id, tracked.id
+    FROM sync_cleanup c
+    JOIN rooms ON rooms.id = c.id
+    CROSS JOIN LATERAL unnest(c.users) AS tracked(id)
+    WHERE NOT c.closing AND NOT (tracked.id = ANY(c.released_users))
+      AND NOT EXISTS (
+        SELECT 1 FROM room_members WHERE room_id = c.id AND id = tracked.id::uuid
+      )
+      ${roomId ? sql`AND c.id = ${roomId}` : sql``}
+  `);
+  const ignoreMissing = async (operation) => {
+    try {
+      await operation;
+    } catch (error) {
+      if (error.metadata?.responseCode !== 404) throw error;
+    }
+  };
+  const results = await Promise.allSettled(rows.map(async ({ room_id: id, id: userId }) => {
+    const { channel, call } = getResources(id);
+    const operations = await Promise.allSettled([
+      ignoreMissing(channel.update({ remove_members: [userId] })),
+      (async () => {
+        // Existing call tokens can grant access after membership is removed.
+        await ignoreMissing(call.blockUser({ user_id: userId }));
+        await ignoreMissing(call.updateCallMembers({ remove_members: [userId] }));
+        await ignoreMissing(call.kickUser({ user_id: userId }));
+      })(),
     ]);
+    const failure = operations.find((result) => result.status === "rejected");
+    if (failure) throw failure.reason;
+    await query(sql`UPDATE sync_cleanup
+      SET released_users = array_append(released_users, ${userId})
+      WHERE id = ${id} AND NOT closing AND NOT (${userId} = ANY(released_users))`);
   }));
+  if (results.some((result) => result.status === "rejected")) {
+    throw new Error("Stream membership release will retry");
+  }
 }
 
 export async function sweep() {
@@ -163,7 +189,8 @@ export async function cleanup(
 export const recover = inngest.createFunction(
   { id: "room-cleanup", triggers: [{ cron: "* * * * *" }] },
   async ({ step }) => {
-    await step.run("expire-room-members", async () => release(await sweepRooms()));
+    await step.run("expire-room-members", sweepRooms);
     await step.run("delete-stream-resources", sweep);
+    await step.run("release-stream-members", () => release());
   },
 );

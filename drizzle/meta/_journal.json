@@ -8,6 +8,13 @@
       "when": 1797867614136,
       "tag": "0000_active_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797868476958,
+      "tag": "0001_track_stream_revocations",
+      "breakpoints": true
     }
   ]
 }
