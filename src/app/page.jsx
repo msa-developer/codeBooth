@@ -2,6 +2,8 @@
 
 import { toast } from "sonner";
 import {
+  ArrowRight,
+  ArrowUp,
   CodeXml,
   Menu,
   MessageSquare,
@@ -13,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
   SheetClose,
@@ -22,16 +25,18 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
 import { SyncMark } from "../components/icons";
 
-const container = "mx-auto w-full max-w-7xl px-4 sm:px-6 min-[961px]:px-10";
-const band = "grid gap-8 border-b py-band";
-const split = "items-center md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]";
+const pageWidth = "mx-auto w-full max-w-7xl";
+const container = cn(pageWidth, "px-4 sm:px-6 min-[961px]:px-10");
+const sideBorders = "border-x border-border/60";
+const framedContainer = cn(container, sideBorders);
+const band = cn(framedContainer, "grid gap-8 py-band");
 const heading =
   "max-w-[30ch] text-balance text-band leading-[1.12] font-semibold tracking-band";
 const pill =
@@ -39,6 +44,8 @@ const pill =
 const headerLink =
   "h-13 justify-start rounded-full px-3 text-2xl focus-visible:text-foreground md:h-8 md:text-base";
 const desktopHeaderQuery = "(min-width: 48rem)";
+const footerLink =
+  "h-11 w-fit justify-start rounded-full px-2 text-sm font-normal text-muted-foreground md:h-9";
 
 function Brand({ className }) {
   return (
@@ -72,6 +79,82 @@ function Links({ className, onClick }) {
         </a>
       </Button>
     </nav>
+  );
+}
+
+const subscribeToCopyrightYear = () => () => {};
+
+function Footer({ start }) {
+  // Show the year after hydration so cached HTML stays valid across January 1.
+  const year = useSyncExternalStore(
+    subscribeToCopyrightYear,
+    () => new Date().getUTCFullYear(),
+    () => null,
+  );
+
+  return (
+    <footer className="border-t">
+      <div className={cn(pageWidth, sideBorders, "@container bg-card/20")}>
+        <div
+          className={cn(container, "grid gap-8 py-10 md:grid-cols-2 md:py-14")}
+        >
+          <div>
+            <Brand className="w-fit text-brand" />
+            <p className="mt-3 max-w-xs text-pretty text-sm leading-6 text-muted-foreground md:text-base">
+              A shared coding workspace for pairing, debugging, and teaching.
+            </p>
+          </div>
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-4">
+            <div className="grid content-start">
+              <h2 className="mb-1 text-sm font-medium">Explore</h2>
+              <div className="-ml-2 grid">
+                <Button asChild variant="ghost" className={footerLink}>
+                  <a href="#features">Features</a>
+                </Button>
+                <Button asChild variant="ghost" className={footerLink}>
+                  <a href="#how-it-works">How it works</a>
+                </Button>
+              </div>
+            </div>
+            <div className="grid content-start">
+              <h2 className="mb-1 text-sm font-medium">Rooms</h2>
+              <div className="-ml-2 grid">
+                <Button asChild variant="ghost" className={footerLink}>
+                  <a href="#start" onClick={start}>
+                    Create room
+                  </a>
+                </Button>
+                <Button asChild variant="ghost" className={footerLink}>
+                  <a href="#start" onClick={(event) => start(event, true)}>
+                    Join a room
+                  </a>
+                </Button>
+              </div>
+            </div>
+          </nav>
+        </div>
+        <div aria-hidden="true" className="select-none border-y pt-4 md:pt-8">
+          <div className="h-[0.76em] overflow-hidden pl-[0.06em] text-center text-[18cqw] leading-none font-semibold tracking-[-0.06em] whitespace-nowrap text-secondary">
+            Code<span className="text-link/35">Booth</span>
+          </div>
+        </div>
+        <div
+          className={cn(
+            container,
+            "flex items-center justify-between gap-3 py-2 text-sm text-muted-foreground md:py-3",
+          )}
+        >
+          <small className="text-sm">
+            © {year === null ? "" : `${year} `}CodeBooth
+          </small>
+          <Button asChild variant="ghost" className={cn(footerLink, "-mr-2")}>
+            <a href="#top">
+              Back to top <ArrowUp aria-hidden="true" className="size-3.5" />
+            </a>
+          </Button>
+        </div>
+      </div>
+    </footer>
   );
 }
 
@@ -115,7 +198,7 @@ function Header({ create }) {
     <header className="bg-background md:sticky md:top-0 md:z-10">
       <div
         className={cn(
-          container,
+          framedContainer,
           "flex h-14 items-center gap-1.5 md:grid md:h-15 md:grid-cols-[1fr_auto_1fr] md:gap-4",
         )}
       >
@@ -281,58 +364,81 @@ const steps = [
   [
     "run",
     "Edit and run together",
-    "Choose a language and press Run to share the result.",
+    "Choose a language, then select Run to share the output.",
   ],
 ];
 
 function Workflow() {
   return (
-    <section id="how-it-works" tabIndex={-1}>
+    <section
+      id="how-it-works"
+      aria-labelledby="workflow-heading"
+      tabIndex={-1}
+      className={cn(band, "md:scroll-mt-15")}
+    >
       <Tabs
         defaultValue={steps[0][0]}
         orientation="vertical"
-        className={cn(band, split)}
+        className="mx-auto grid w-full max-w-110 items-start gap-5 md:max-w-none md:grid-cols-[clamp(14rem,32%,24rem)_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-8 xl:gap-x-12"
       >
-        <div>
-          <h2 className={heading}>How it works</h2>
-          <TabsList
-            aria-label="Room setup"
-            variant="line"
-            className="mt-6 grid h-auto w-full grid-cols-1 gap-0 rounded-none bg-transparent p-0 md:mt-10"
-            onKeyDown={(event) => {
-              if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-              event.preventDefault();
-              const tabs = Array.from(
-                event.currentTarget.querySelectorAll('[role="tab"]'),
-              );
-              const step = event.key === "ArrowRight" ? 1 : -1;
-              tabs[
-                (tabs.indexOf(event.target) + step + tabs.length) % tabs.length
-              ].focus();
-            }}
-          >
-            {steps.map(([name, title]) => (
-              <TabsTrigger
-                key={name}
-                value={name}
-                className="min-h-12 w-full justify-start rounded-none border-0 border-l-2 border-border bg-transparent px-5 py-3 text-left text-(length:--text-step) font-normal tracking-step text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-l-link data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none after:hidden dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-l-link!"
-              >
+        <h2
+          id="workflow-heading"
+          className={cn(heading, "min-w-0 text-3xl font-medium wrap-break-word md:text-4xl")}
+        >
+          How it works
+        </h2>
+        <TabsList
+          aria-label="Room walkthrough"
+          variant="line"
+          className="h-auto w-full min-w-0 items-stretch gap-1 p-0"
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+            event.preventDefault();
+            const tabs = Array.from(
+              event.currentTarget.querySelectorAll('[role="tab"]'),
+            );
+            const step = event.key === "ArrowRight" ? 1 : -1;
+            tabs[
+              (tabs.indexOf(event.target) + step + tabs.length) % tabs.length
+            ].focus();
+          }}
+        >
+          {steps.map(([name, title, description], index) => (
+            <TabsTrigger
+              key={name}
+              value={name}
+              className="group/step grid h-auto min-h-12 w-full grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 rounded-input px-3 py-3 text-left text-(length:--text-step) leading-6 tracking-step whitespace-normal text-muted-foreground transition-colors hover:bg-card focus-visible:transition-none after:hidden data-active:bg-card! motion-reduce:transition-none md:min-h-14 md:px-4 md:py-4"
+            >
+              <span aria-hidden="true" className="text-sm leading-6 tabular-nums group-data-active/step:text-link">
+                {index + 1}
+              </span>
+              <span>
                 {title}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+                <span aria-hidden="true" className="mt-1 hidden min-h-10 text-sm leading-5 font-normal tracking-normal text-secondary-foreground group-data-active/step:block md:max-xl:min-h-15">
+                  {description}
+                </span>
+              </span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
         {steps.map(([name, , description]) => (
           <TabsContent
             key={name}
             value={name}
-            className="flex-col gap-4 text-base data-[state=active]:flex md:flex-col-reverse"
+            className="min-w-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring md:col-start-2 md:row-span-3 md:row-start-1"
           >
-            <p className="min-h-[3.1em] text-balance text-center text-secondary-foreground">
-              {description}
-            </p>
-            <Card className="grid h-stage place-items-center rounded-card border-0 bg-secondary p-4 shadow-none ring-0 md:p-6 [&_img]:max-h-stage-image max-md:[&_img]:max-h-86">
-              <Capture name={name} />
+            <p className="sr-only">{description}</p>
+            <Card className="grid h-80 place-items-center rounded-card bg-[radial-gradient(ellipse_at_50%_60%,var(--stage),var(--background)_88%)] p-4 ring-border/70 sm:h-96 md:h-stage md:p-6">
+              <Capture
+                name={name}
+                className={cn(
+                  "rounded-xl border-stage-border bg-background",
+                  name === "invite"
+                    // Crop the obsolete branding and theme controls above the room name.
+                    ? "[&_img]:-mt-[calc(132/464*100%)] [&_img]:max-h-88 sm:[&_img]:max-h-108 md:[&_img]:max-h-[calc(var(--spacing-stage-image)*680/548)]"
+                    : "[&_img]:max-h-71 sm:[&_img]:max-h-87 md:[&_img]:max-h-stage-image",
+                )}
+              />
             </Card>
           </TabsContent>
         ))}
@@ -342,8 +448,7 @@ function Workflow() {
 }
 
 const field =
-  "mt-2 mb-5 h-12 rounded-input border-input bg-card px-3 text-base placeholder:text-muted-foreground hover:border-foreground focus-visible:border-input focus-visible:ring-0 dark:bg-card";
-const label = "block text-sm leading-[1.55] font-medium";
+  "h-11 rounded-lg bg-background px-3 text-base md:text-base dark:bg-background";
 
 const HomePage = () => {
   const [NewId, setNewId] = useState("");
@@ -442,8 +547,8 @@ const HomePage = () => {
   return (
     <div id="top">
       <Header create={start} />
-      <main className={container}>
-        <section className="pt-8 md:pt-hero">
+      <main>
+        <section className={cn(framedContainer, "pt-8 md:pt-hero")}>
           <h1 className="text-hero font-medium tracking-display">
             Code together,{" "}
             <span className="block text-link">in real time.</span>
@@ -511,107 +616,117 @@ const HomePage = () => {
             ))}
           </div>
         </section>
+        <Separator />
         <Workflow />
-        <section className={cn(band, split)} id="start">
-          <div>
-            <h2 className={heading}>Start a room</h2>
-            <p className="mt-4 max-w-[45ch] text-pretty text-secondary-foreground">
-              Generate a new ID or paste one from a teammate to join their room.
-            </p>
-          </div>
-          <Card className="mx-auto block w-full max-w-110 rounded-card border p-5 text-foreground shadow-none ring-0 md:p-8">
-            <form onSubmit={JoinNow}>
-              <div className="flex items-center justify-between">
-                <Label className={label} htmlFor="room-id">
-                  Room ID
-                </Label>
-                <Button
-                  variant="link"
-                  className="-my-3 h-11 p-0 text-link"
-                  type="button"
-                  onClick={CreateId}
-                >
-                  {NewId ? "New ID" : "Generate ID"}
-                </Button>
-              </div>
-              <Input
-                className={field}
-                id="room-id"
-                type="text"
-                autoComplete="off"
-                placeholder="Paste or generate an ID"
-                value={NewId}
-                onChange={(e) => changeRoomId(e.target.value)}
-              />
-              <Label className={label} htmlFor="room-name">
-                Room name
-              </Label>
-              <Input
-                className={field}
-                id="room-name"
-                type="text"
-                autoComplete="off"
-                placeholder="e.g. Pair practice"
-                value={roomName}
-                onChange={(e) => setRoomName(e.target.value)}
-                aria-invalid={nameWrong}
-                aria-describedby={nameWrong ? "room-name-error" : undefined}
-              />
-              {nameWrong && (
-                <p
-                  role="alert"
-                  id="room-name-error"
-                  className="-mt-2 mb-4 text-sm leading-[1.55] text-destructive"
-                >
-                  Wrong room name for this ID. Enter the exact room name or
-                  generate a new ID.
-                </p>
-              )}
-              <Label className={label} htmlFor="username">
-                Your name
-              </Label>
-              <Input
-                className={field}
-                id="username"
-                type="text"
-                autoComplete="off"
-                value={user}
-                onChange={(e) => setUser(e.target.value)}
-                placeholder="How teammates see you"
-              />
-              <Button
-                className={cn(
-                  pill,
-                  "mt-6 w-full disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100",
-                )}
-                type="submit"
-                disabled={!ready}
+        <Separator />
+        <section
+          id="start"
+          aria-labelledby="start-heading"
+          className={cn(band, "md:scroll-mt-15")}
+        >
+          <Card className="mx-auto grid w-full max-w-110 gap-0 rounded-card border bg-background p-0 ring-0 md:max-w-none md:grid-cols-2">
+            <div className="grid content-center border-b bg-[radial-gradient(ellipse_at_bottom_left,var(--stage),var(--background)_75%)] p-5 sm:p-8 md:border-r md:border-b-0 lg:p-12">
+              <h2
+                id="start-heading"
+                className={cn(heading, "text-3xl font-medium md:text-4xl lg:text-[2.75rem]")}
               >
-                {action === "create" ? "Create room" : "Join room"}
-              </Button>
-              <p
-                role="status"
-                className="mt-3 min-h-[1.55em] text-center text-sm leading-[1.55] text-secondary-foreground"
-              >
-                {action === "join"
-                  ? "Room found. Ready to join."
-                  : action === "create"
-                    ? "Your room will open when you continue."
-                    : ""}
+                Start a room
+              </h2>
+              <p className="mt-3 max-w-[34ch] text-pretty text-base text-secondary-foreground lg:text-lg">
+                Generate a room ID to start, or enter a teammate’s ID to join.
               </p>
-            </form>
+            </div>
+            <div className="bg-card p-5 sm:p-8 lg:p-12">
+              <form className="mx-auto grid max-w-110 gap-4" onSubmit={JoinNow}>
+                <div className="grid gap-2">
+                  <div className="flex min-h-7 items-center justify-between gap-2">
+                    <Label htmlFor="room-id">Room ID</Label>
+                    <Button
+                      variant="ghost"
+                      className="-my-2 -mr-2 h-11 rounded-full px-2 text-link hover:text-link"
+                      type="button"
+                      onClick={CreateId}
+                    >
+                      {NewId ? "New ID" : "Generate ID"}
+                    </Button>
+                  </div>
+                  <Input
+                    className={field}
+                    id="room-id"
+                    type="text"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="Paste or generate an ID"
+                    value={NewId}
+                    onChange={(e) => changeRoomId(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="room-name">Room name</Label>
+                  <Input
+                    className={field}
+                    id="room-name"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="e.g. Pair practice"
+                    value={roomName}
+                    onChange={(e) => setRoomName(e.target.value)}
+                    aria-invalid={nameWrong}
+                    aria-describedby={nameWrong ? "room-name-error" : undefined}
+                  />
+                  {nameWrong && (
+                    <p
+                      role="alert"
+                      id="room-name-error"
+                      className="text-sm leading-[1.55] text-destructive"
+                    >
+                      Wrong room name for this ID. Enter the exact room name or
+                      generate a new ID.
+                    </p>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="username">Your name</Label>
+                  <Input
+                    className={field}
+                    id="username"
+                    type="text"
+                    autoComplete="off"
+                    value={user}
+                    onChange={(e) => setUser(e.target.value)}
+                    placeholder="How teammates see you"
+                  />
+                </div>
+                <div className="mt-1">
+                  <Button
+                    className={cn(
+                      pill,
+                      "w-full gap-2 disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100",
+                    )}
+                    type="submit"
+                    disabled={!ready}
+                  >
+                    {action === "create" ? "Create room" : "Join room"}
+                    <ArrowRight aria-hidden="true" />
+                  </Button>
+                  <p
+                    role="status"
+                    className="mt-2 text-center text-sm leading-5 text-secondary-foreground empty:sr-only"
+                  >
+                    {action === "join"
+                      ? "Room found. Ready to join."
+                      : action === "create"
+                        ? "Your room will open when you continue."
+                        : ""}
+                  </p>
+                </div>
+              </form>
+            </div>
           </Card>
         </section>
       </main>
-      <footer
-        className={cn(
-          container,
-          "relative flex flex-wrap items-center gap-4 py-8 md:flex-nowrap md:gap-5",
-        )}
-      >
-        <Brand className="text-brand" />
-        <Links className="order-3 w-full md:absolute md:left-1/2 md:order-none md:w-auto md:-translate-x-1/2" />
-      </footer>
+      <Footer start={start} />
     </div>
   );
 };
