@@ -281,58 +281,81 @@ const steps = [
   [
     "run",
     "Edit and run together",
-    "Choose a language and press Run to share the result.",
+    "Choose a language, then select Run to share the output.",
   ],
 ];
 
 function Workflow() {
   return (
-    <section id="how-it-works" tabIndex={-1}>
+    <section
+      id="how-it-works"
+      aria-labelledby="workflow-heading"
+      tabIndex={-1}
+      className={cn(band, "md:scroll-mt-15")}
+    >
       <Tabs
         defaultValue={steps[0][0]}
         orientation="vertical"
-        className={cn(band, split)}
+        className="mx-auto grid w-full max-w-110 items-start gap-5 md:max-w-none md:grid-cols-[clamp(14rem,32%,24rem)_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-8 xl:gap-x-12"
       >
-        <div>
-          <h2 className={heading}>How it works</h2>
-          <TabsList
-            aria-label="Room setup"
-            variant="line"
-            className="mt-6 grid h-auto w-full grid-cols-1 gap-0 rounded-none bg-transparent p-0 md:mt-10"
-            onKeyDown={(event) => {
-              if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-              event.preventDefault();
-              const tabs = Array.from(
-                event.currentTarget.querySelectorAll('[role="tab"]'),
-              );
-              const step = event.key === "ArrowRight" ? 1 : -1;
-              tabs[
-                (tabs.indexOf(event.target) + step + tabs.length) % tabs.length
-              ].focus();
-            }}
-          >
-            {steps.map(([name, title]) => (
-              <TabsTrigger
-                key={name}
-                value={name}
-                className="min-h-12 w-full justify-start rounded-none border-0 border-l-2 border-border bg-transparent px-5 py-3 text-left text-(length:--text-step) font-normal tracking-step text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-l-link data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none after:hidden dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-l-link!"
-              >
+        <h2
+          id="workflow-heading"
+          className={cn(heading, "min-w-0 text-3xl font-medium wrap-break-word md:text-4xl")}
+        >
+          How it works
+        </h2>
+        <TabsList
+          aria-label="Room walkthrough"
+          variant="line"
+          className="h-auto w-full min-w-0 items-stretch gap-1 p-0"
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+            event.preventDefault();
+            const tabs = Array.from(
+              event.currentTarget.querySelectorAll('[role="tab"]'),
+            );
+            const step = event.key === "ArrowRight" ? 1 : -1;
+            tabs[
+              (tabs.indexOf(event.target) + step + tabs.length) % tabs.length
+            ].focus();
+          }}
+        >
+          {steps.map(([name, title, description], index) => (
+            <TabsTrigger
+              key={name}
+              value={name}
+              className="group/step grid h-auto min-h-12 w-full grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 rounded-input px-3 py-3 text-left text-(length:--text-step) leading-6 tracking-step whitespace-normal text-muted-foreground transition-colors hover:bg-card focus-visible:transition-none after:hidden data-active:bg-card! motion-reduce:transition-none md:min-h-14 md:px-4 md:py-4"
+            >
+              <span aria-hidden="true" className="text-sm leading-6 tabular-nums group-data-active/step:text-link">
+                {index + 1}
+              </span>
+              <span>
                 {title}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+                <span aria-hidden="true" className="mt-1 hidden min-h-10 text-sm leading-5 font-normal tracking-normal text-secondary-foreground group-data-active/step:block md:max-xl:min-h-15">
+                  {description}
+                </span>
+              </span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
         {steps.map(([name, , description]) => (
           <TabsContent
             key={name}
             value={name}
-            className="flex-col gap-4 text-base data-[state=active]:flex md:flex-col-reverse"
+            className="min-w-0 rounded-card focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring md:col-start-2 md:row-span-3 md:row-start-1"
           >
-            <p className="min-h-[3.1em] text-balance text-center text-secondary-foreground">
-              {description}
-            </p>
-            <Card className="grid h-stage place-items-center rounded-card border-0 bg-secondary p-4 shadow-none ring-0 md:p-6 [&_img]:max-h-stage-image max-md:[&_img]:max-h-86">
-              <Capture name={name} />
+            <p className="sr-only">{description}</p>
+            <Card className="grid h-80 place-items-center rounded-card bg-[radial-gradient(ellipse_at_50%_60%,var(--stage),var(--background)_88%)] p-4 ring-border/70 sm:h-96 md:h-stage md:p-6">
+              <Capture
+                name={name}
+                className={cn(
+                  "rounded-xl border-stage-border bg-background",
+                  name === "invite"
+                    // Crop the obsolete branding and theme controls above the room name.
+                    ? "[&_img]:-mt-[calc(132/464*100%)] [&_img]:max-h-88 sm:[&_img]:max-h-108 md:[&_img]:max-h-[calc(var(--spacing-stage-image)*680/548)]"
+                    : "[&_img]:max-h-71 sm:[&_img]:max-h-87 md:[&_img]:max-h-stage-image",
+                )}
+              />
             </Card>
           </TabsContent>
         ))}
