@@ -462,7 +462,7 @@ function Controls({ s, send, notify, call, leave }) {
         watch &&
         slot(
           "presentation",
-          <div className="absolute inset-0 z-5 bg-black [&_video]:object-contain">
+          <div className="absolute inset-0 z-5 bg-black [&_video]:object-contain!">
             <ParticipantView
               participant={screen}
               trackType="screenShareTrack"
