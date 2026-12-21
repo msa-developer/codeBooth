@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
   SheetClose,
@@ -31,8 +32,11 @@ import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
 import { SyncMark } from "../components/icons";
 
-const container = "mx-auto w-full max-w-7xl px-4 sm:px-6 min-[961px]:px-10";
-const band = "grid gap-8 border-b py-band";
+const pageWidth = "mx-auto w-full max-w-7xl";
+const container = cn(pageWidth, "px-4 sm:px-6 min-[961px]:px-10");
+const sideBorders = "border-x border-border/60";
+const framedContainer = cn(container, sideBorders);
+const band = cn(framedContainer, "grid gap-8 py-band");
 const heading =
   "max-w-[30ch] text-balance text-band leading-[1.12] font-semibold tracking-band";
 const pill =
@@ -81,7 +85,7 @@ function Links({ className, onClick }) {
 function Footer({ start }) {
   return (
     <footer className="border-t">
-      <div className="@container mx-auto max-w-7xl border-x border-border/60 bg-card/20">
+      <div className={cn(pageWidth, sideBorders, "@container bg-card/20")}>
         <div
           className={cn(container, "grid gap-8 py-10 md:grid-cols-2 md:py-14")}
         >
@@ -185,7 +189,7 @@ function Header({ create }) {
     <header className="bg-background md:sticky md:top-0 md:z-10">
       <div
         className={cn(
-          container,
+          framedContainer,
           "flex h-14 items-center gap-1.5 md:grid md:h-15 md:grid-cols-[1fr_auto_1fr] md:gap-4",
         )}
       >
@@ -534,8 +538,8 @@ const HomePage = () => {
   return (
     <div id="top">
       <Header create={start} />
-      <main className={container}>
-        <section className="pt-8 md:pt-hero">
+      <main>
+        <section className={cn(framedContainer, "pt-8 md:pt-hero")}>
           <h1 className="text-hero font-medium tracking-display">
             Code together,{" "}
             <span className="block text-link">in real time.</span>
@@ -603,11 +607,13 @@ const HomePage = () => {
             ))}
           </div>
         </section>
+        <Separator />
         <Workflow />
+        <Separator />
         <section
           id="start"
           aria-labelledby="start-heading"
-          className={cn(band, "border-b-0 md:scroll-mt-15")}
+          className={cn(band, "md:scroll-mt-15")}
         >
           <Card className="mx-auto grid w-full max-w-110 gap-0 rounded-card border bg-background p-0 ring-0 md:max-w-none md:grid-cols-2">
             <div className="grid content-center border-b bg-[radial-gradient(ellipse_at_bottom_left,var(--stage),var(--background)_75%)] p-5 sm:p-8 md:border-r md:border-b-0 lg:p-12">
