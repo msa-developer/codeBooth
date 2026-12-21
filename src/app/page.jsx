@@ -39,9 +39,7 @@ function Brand() {
       className="mr-auto flex items-center gap-2 text-brand font-semibold tracking-tight"
       href="#top"
     >
-      <span className="grid size-7 place-items-center rounded-input bg-primary text-primary-foreground [&_svg]:size-4.5">
-        <SyncMark />
-      </span>
+      <SyncMark className="size-7" />
       Sync
     </a>
   );

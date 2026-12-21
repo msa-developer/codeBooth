@@ -89,8 +89,8 @@ export default function Workspace() {
   return (
     <div className={frame}>
       <header className={cn(chrome, "border-b")}>
-        <strong className="hidden items-center gap-1.25 border-r pr-4 text-workspace-brand leading-none font-bold tracking-[-1px] room:flex [&_svg]:size-6.5 [&_svg]:text-link">
-          <SyncMark />
+        <strong className="hidden items-center gap-1.25 border-r pr-4 text-workspace-brand leading-none font-bold tracking-[-1px] room:flex">
+          <SyncMark className="size-6.5" />
           Sync
         </strong>
         <b className="truncate">{sessionStorage.getItem("roomName")}</b>
