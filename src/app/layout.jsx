@@ -1,4 +1,4 @@
-import { AppearanceProvider } from "../components/Appearance";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
@@ -58,27 +58,11 @@ export default function RootLayout({ children }) {
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      suppressHydrationWarning
-      className="overflow-x-clip scroll-pt-3 scheme-light [scrollbar-color:var(--muted-foreground)_var(--background)] md:scroll-pt-21 dark:scheme-dark motion-safe:has-[#top]:scroll-smooth"
+      className="dark overflow-x-clip scroll-pt-3 scheme-dark [scrollbar-color:var(--muted-foreground)_var(--background)] md:scroll-pt-21 motion-safe:has-[#top]:scroll-smooth"
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(() => {
-          const root = document.documentElement;
-          let mode;
-          try { mode = localStorage.getItem("sync-appearance") } catch {}
-          root.dataset.mode = ["Light","Dark"].includes(mode) ? mode : "System";
-          root.dataset.syncTheme = root.dataset.mode === "System"
-            ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-            : mode.toLowerCase();
-          root.classList.toggle("dark", root.dataset.syncTheme === "dark");
-        })()`,
-          }}
-        />
-      </head>
       <body className="overflow-x-clip bg-background font-sans text-base leading-[1.55] text-foreground antialiased caret-link">
-        <AppearanceProvider>{children}</AppearanceProvider>
+        {children}
+        <Toaster theme="dark" position="bottom-center" richColors />
       </body>
     </html>
   );

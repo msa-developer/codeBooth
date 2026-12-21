@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState, useContext } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ import {
   CodeXml,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import Appearance, { AppearanceContext } from "@/components/Appearance";
 import { SyncMark } from "@/components/icons";
 import CodingArea, { LANGUAGES } from "@/components/CodingArea";
 import { useRoom, post } from "@/services/useRoom";
@@ -53,7 +52,6 @@ export default function Workspace() {
     send,
     token,
   } = useRoom(id, notify);
-  const { theme } = useContext(AppearanceContext);
   const [people, toggle] = useState(true),
     [chat, show] = useState(false),
     [mobile, view] = useState("code"),
@@ -115,7 +113,6 @@ export default function Workspace() {
         >
           {online ? "Connected" : "Reconnecting…"}
         </small>
-        <Appearance className="hidden room:flex" />
         <Button
           variant="workspace"
           className="text-call-exit"
@@ -336,7 +333,7 @@ export default function Workspace() {
       </footer>
       <Communication
         key={s.self}
-        {...{ token, send, chat, count, notify, theme, s }}
+        {...{ token, send, chat, count, notify, s }}
       />
     </div>
   );

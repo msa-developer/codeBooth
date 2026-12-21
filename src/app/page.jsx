@@ -20,7 +20,6 @@ import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
-import Appearance from "../components/Appearance";
 import { SyncMark } from "../components/icons";
 
 const container = "mx-auto w-full max-w-7xl px-4 sm:px-6 min-[961px]:px-10";
@@ -115,7 +114,6 @@ function Header({ create }) {
         <Brand className="gap-1.5 text-lg md:text-xl [&_svg]:size-6" />
         <Links className="hidden gap-6 text-muted-foreground md:flex" />
         <div className="flex items-center gap-2 md:justify-self-end">
-          <Appearance className="p-0.5 max-md:hidden [&_[data-slot=toggle-group-item]]:size-7" />
           <Button
             asChild
             className="h-11 rounded-full px-3 motion-safe:active:scale-97 md:h-8 md:px-4"
@@ -158,7 +156,6 @@ function Header({ create }) {
               className="my-7 flex-col items-stretch gap-1 text-xl text-muted-foreground"
               onClick={selectSection}
             />
-            <Appearance className="[&_[data-slot=toggle-group-item]]:size-11" />
           </SheetContent>
         </Sheet>
       </div>
@@ -166,31 +163,34 @@ function Header({ create }) {
   );
 }
 
-function Capture({ name, alt = "", hero = false }) {
-  return ["light", "dark"].map((mode) => (
-    <picture
-      key={mode}
-      className={cn(
-        mode === "light" ? "block dark:hidden" : "hidden dark:block",
-        hero
-          ? "aspect-[1056/452] max-[681px]:aspect-[400/535]"
-          : "max-w-full overflow-hidden rounded-input border",
-      )}
-    >
-      {hero && (
+function Capture({ name }) {
+  return (
+    <picture className="block max-w-full overflow-hidden rounded-input border">
+      <img src={`/previews/${name}-dark.png`} alt="" loading="lazy" className="w-auto" />
+    </picture>
+  );
+}
+
+function HeroPreview() {
+  return (
+    <div className="relative isolate mx-auto mt-11 motion-safe:animate-settle md:mt-28 [@media(max-width:680px)]:max-w-107.5 before:absolute before:-inset-x-4 before:-top-[12%] before:bottom-0 before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
+      <picture className="relative block aspect-[2112/1440] overflow-hidden rounded-card mask-[linear-gradient(to_bottom,black_75%,transparent)] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:inset-ring-2 after:inset-ring-stage [@media(max-width:680px)]:after:inset-ring-4 [@media(max-width:680px)]:aspect-[800/1176]">
         <source
           media="(max-width: 680px)"
-          srcSet={`/previews/mobile-${mode}.png`}
+          srcSet="/previews/mobile-dark.png"
+          width={800}
+          height={1176}
         />
-      )}
-      <img
-        src={`/previews/${name}-${mode}.png`}
-        alt={alt}
-        loading={hero ? "eager" : "lazy"}
-        className={hero ? "w-full rounded-card shadow-preview" : "w-auto"}
-      />
-    </picture>
-  ));
+        <img
+          src="/previews/room-dark.png"
+          alt="A CodeBooth room with teammates, a JavaScript editor, and shared run output."
+          width={2112}
+          height={1440}
+          className="h-full w-full"
+        />
+      </picture>
+    </div>
+  );
 }
 
 const features = [
@@ -387,7 +387,7 @@ const HomePage = () => {
     <div id="top">
       <Header create={start} />
       <main className={container}>
-        <section className="pt-8 md:pt-hero">
+        <section className="pt-8 pb-6 md:pt-hero md:pb-12">
           <h1 className="text-hero font-medium tracking-display">
             Code together,{" "}
             <span className="block text-link">in real time.</span>
@@ -414,13 +414,7 @@ const HomePage = () => {
               </a>
             </Button>
           </div>
-          <div className="relative isolate mx-auto mt-11 motion-safe:animate-settle md:mt-28 max-[681px]:max-w-107.5 before:absolute before:-inset-x-4 before:-inset-y-[12%] before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
-            <Capture
-              name="room"
-              hero
-              alt="Maya and Theo in CodeBooth running a JavaScript loop that prints a greeting for each teammate."
-            />
-          </div>
+          <HeroPreview />
         </section>
         <section className={band} id="features" aria-label="Features" tabIndex={-1}>
           <h2 className={heading}>Inside a CodeBooth room</h2>
@@ -543,7 +537,6 @@ const HomePage = () => {
       >
         <Brand className="text-brand" />
         <Links className="order-3 w-full md:absolute md:left-1/2 md:order-none md:w-auto md:-translate-x-1/2" />
-        <Appearance />
       </footer>
     </div>
   );

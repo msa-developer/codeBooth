@@ -82,8 +82,6 @@
   --color-stage: var(--stage);
   --color-stage-border: var(--stage-border);
   --color-backdrop: var(--backdrop);
-  --shadow-preview:
-    0 12px 44px -16px var(--surface-shadow), 0 0 0 7px var(--stage);
   --shadow-panel: 0 8px 30px var(--surface-shadow);
   --background-image-preview-glow: radial-gradient(
     ellipse closest-side,
@@ -93,32 +91,6 @@
 }
 
 :root {
-  color-scheme: light;
-  --background: #fafafa;
-  --foreground: #171717;
-  --card: #ffffff;
-  --primary-hover: #333333;
-  --secondary: #f2f2f2;
-  --secondary-foreground: #4d4d4d;
-  --muted-foreground: #606671;
-  --link: #0761d1;
-  --link-foreground: #ffffff;
-  --destructive: #b22530;
-  --border: #e2e4e8;
-  --input: #858b95;
-  --ring: #0761d1;
-  --stage: #edf1f8;
-  --stage-border: #d6deed;
-  --surface-shadow: rgb(32 49 76 / 20%);
-  --mesh: #d5e6ff;
-  --backdrop: rgb(0 0 0 / 35%);
-  --selection: #d6e8ff;
-  --keyword: #7534bc;
-  --string: #106b49;
-  --number: #aa3e10;
-}
-
-.dark {
   color-scheme: dark;
   --background: #0c0d0f;
   --foreground: #f5f6f7;
@@ -137,6 +109,7 @@
   --stage-border: #383f49;
   --surface-shadow: transparent;
   --mesh: #213553;
+  --backdrop: rgb(0 0 0 / 35%);
   --selection: #28446c;
   --keyword: #cdacff;
   --string: #9cdeb8;
