@@ -3,7 +3,7 @@
 import { useToast } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import socket from "../services/socket";
+
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
 import Appearance from "../components/Appearance";
@@ -107,7 +107,7 @@ const features = [
   [
     "edit",
     "Edit together",
-    "See each other’s changes as you type, down to the last bracket.",
+    "Follow every change live and take control when it’s your turn to type.",
   ],
   [
     "output",
@@ -117,7 +117,7 @@ const features = [
   [
     "voice",
     "Talk while you code",
-    "Unmute your microphone beside your name to talk through a change.",
+    "Talk through a change, share your screen, or discuss a line in chat.",
   ],
 ];
 
@@ -209,7 +209,7 @@ const HomePage = () => {
     if (!id) return;
     let active = true;
     const timer = setTimeout(() => {
-      socket.emit("checkRoom", { roomId: id }, (info) => {
+      lookup(id).then((info) => {
         if (active) setRoomInfo(info);
       });
     }, 300);
@@ -255,10 +255,7 @@ const HomePage = () => {
     // Enter can beat the debounced lookup. Check before navigating in that case.
     if (!roomInfo) {
       const form = event.currentTarget;
-      const info = await socket
-        .timeout(3000)
-        .emitWithAck("checkRoom", { roomId: NewId.trim() })
-        .catch(() => null);
+      const info = await lookup(NewId.trim());
       if (
         !form.isConnected ||
         form.elements["room-id"].value !== NewId ||
@@ -277,7 +274,7 @@ const HomePage = () => {
     }
     sessionStorage.setItem("username", user.trim());
     sessionStorage.setItem("roomName", roomName.trim());
-    nav.push(`/editor/${NewId.trim()}`);
+    nav.push(`/editor/${encodeURIComponent(NewId.trim())}`);
   };
 
   const ready =
@@ -404,3 +401,11 @@ const HomePage = () => {
   );
 };
 export default HomePage;
+
+function lookup(id) {
+  return fetch("/api/rooms/status?roomId=" + encodeURIComponent(id), {
+    signal: AbortSignal.timeout(3000),
+  })
+    .then((r) => r.json())
+    .catch(() => null);
+}
