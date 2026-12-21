@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import {
   ArrowRight,
+  ArrowUp,
   CodeXml,
   Menu,
   MessageSquare,
@@ -39,6 +40,8 @@ const pill =
 const headerLink =
   "h-13 justify-start rounded-full px-3 text-2xl focus-visible:text-foreground md:h-8 md:text-base";
 const desktopHeaderQuery = "(min-width: 48rem)";
+const footerLink =
+  "h-11 w-fit justify-start rounded-full px-2 text-sm font-normal text-muted-foreground md:h-9";
 
 function Brand({ className }) {
   return (
@@ -72,6 +75,73 @@ function Links({ className, onClick }) {
         </a>
       </Button>
     </nav>
+  );
+}
+
+function Footer({ start }) {
+  return (
+    <footer className="border-t">
+      <div className="@container mx-auto max-w-7xl border-x border-border/60 bg-card/20">
+        <div
+          className={cn(container, "grid gap-8 py-10 md:grid-cols-2 md:py-14")}
+        >
+          <div>
+            <Brand className="w-fit text-brand" />
+            <p className="mt-3 max-w-xs text-pretty text-sm leading-6 text-muted-foreground md:text-base">
+              A shared coding workspace for pairing, debugging, and teaching.
+            </p>
+          </div>
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-4">
+            <div className="grid content-start">
+              <h2 className="mb-1 text-sm font-medium">Explore</h2>
+              <div className="-ml-2 grid">
+                <Button asChild variant="ghost" className={footerLink}>
+                  <a href="#features">Features</a>
+                </Button>
+                <Button asChild variant="ghost" className={footerLink}>
+                  <a href="#how-it-works">How it works</a>
+                </Button>
+              </div>
+            </div>
+            <div className="grid content-start">
+              <h2 className="mb-1 text-sm font-medium">Rooms</h2>
+              <div className="-ml-2 grid">
+                <Button asChild variant="ghost" className={footerLink}>
+                  <a href="#start" onClick={start}>
+                    Create room
+                  </a>
+                </Button>
+                <Button asChild variant="ghost" className={footerLink}>
+                  <a href="#start" onClick={(event) => start(event, true)}>
+                    Join a room
+                  </a>
+                </Button>
+              </div>
+            </div>
+          </nav>
+        </div>
+        <div aria-hidden="true" className="select-none border-y pt-4 md:pt-8">
+          <div className="h-[0.76em] overflow-hidden pl-[0.06em] text-center text-[18cqw] leading-none font-semibold tracking-[-0.06em] whitespace-nowrap text-secondary">
+            Code<span className="text-link/35">Booth</span>
+          </div>
+        </div>
+        <div
+          className={cn(
+            container,
+            "flex items-center justify-between gap-3 py-2 text-sm text-muted-foreground md:py-3",
+          )}
+        >
+          <small className="text-sm">
+            © {new Date().getUTCFullYear()} CodeBooth
+          </small>
+          <Button asChild variant="ghost" className={cn(footerLink, "-mr-2")}>
+            <a href="#top">
+              Back to top <ArrowUp aria-hidden="true" className="size-3.5" />
+            </a>
+          </Button>
+        </div>
+      </div>
+    </footer>
   );
 }
 
@@ -537,7 +607,7 @@ const HomePage = () => {
         <section
           id="start"
           aria-labelledby="start-heading"
-          className={cn(band, "md:scroll-mt-15")}
+          className={cn(band, "border-b-0 md:scroll-mt-15")}
         >
           <Card className="mx-auto grid w-full max-w-110 gap-0 rounded-card border bg-background p-0 ring-0 md:max-w-none md:grid-cols-2">
             <div className="grid content-center border-b bg-[radial-gradient(ellipse_at_bottom_left,var(--stage),var(--background)_75%)] p-5 sm:p-8 md:border-r md:border-b-0 lg:p-12">
@@ -641,15 +711,7 @@ const HomePage = () => {
           </Card>
         </section>
       </main>
-      <footer
-        className={cn(
-          container,
-          "relative flex flex-wrap items-center gap-4 py-8 md:flex-nowrap md:gap-5",
-        )}
-      >
-        <Brand className="text-brand" />
-        <Links className="order-3 w-full md:absolute md:left-1/2 md:order-none md:w-auto md:-translate-x-1/2" />
-      </footer>
+      <Footer start={start} />
     </div>
   );
 };
