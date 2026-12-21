@@ -302,7 +302,7 @@ export default function CodingArea({ state, edit, canEdit, run }) {
         lineHeight: 24,
         lineNumbersMinChars: 3,
         padding: { top: 14 },
-        fontFamily: "Geist Mono, monospace",
+        fontFamily: "'JetBrainsMono Nerd Font Mono', 'Geist Mono', monospace",
         wordWrap: "on",
       }}
     />
