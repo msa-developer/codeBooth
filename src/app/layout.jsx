@@ -59,7 +59,7 @@ export default function RootLayout({ children }) {
       lang="en"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className="overflow-x-clip scroll-pt-3 scheme-light [scrollbar-color:var(--muted-foreground)_var(--background)] md:scroll-pt-24 dark:scheme-dark motion-safe:has-[#top]:scroll-smooth"
+      className="overflow-x-clip scroll-pt-3 scheme-light [scrollbar-color:var(--muted-foreground)_var(--background)] md:scroll-pt-21 dark:scheme-dark motion-safe:has-[#top]:scroll-smooth"
     >
       <head>
         <script

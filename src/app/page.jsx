@@ -38,7 +38,7 @@ function Brand({ className }) {
   return (
     <a
       className={cn(
-        "mr-auto flex items-center gap-2 text-brand font-semibold tracking-tight",
+        "mr-auto flex items-center gap-2 font-semibold tracking-tight",
         className,
       )}
       href="#top"
@@ -109,16 +109,16 @@ function Header({ create }) {
       <div
         className={cn(
           container,
-          "flex h-16 items-center gap-1.5 md:grid md:h-18 md:grid-cols-[1fr_auto_1fr] md:gap-4",
+          "flex h-14 items-center gap-1.5 md:grid md:h-15 md:grid-cols-[1fr_auto_1fr] md:gap-4",
         )}
       >
-        <Brand className="max-md:gap-1.5 max-md:text-lg max-md:[&_svg]:size-6" />
-        <Links className="hidden text-muted-foreground md:flex" />
-        <div className="flex items-center gap-3 md:justify-self-end">
-          <Appearance className="max-md:hidden" />
+        <Brand className="gap-1.5 text-lg md:text-xl [&_svg]:size-6" />
+        <Links className="hidden gap-6 text-muted-foreground md:flex" />
+        <div className="flex items-center gap-2 md:justify-self-end">
+          <Appearance className="p-0.5 max-md:hidden [&_[data-slot=toggle-group-item]]:size-7" />
           <Button
             asChild
-            className="h-11 rounded-full px-3 motion-safe:active:scale-97 md:h-10 md:px-5"
+            className="h-11 rounded-full px-3 motion-safe:active:scale-97 md:h-8 md:px-4"
           >
             <a ref={createLink} href="#start" onClick={create}>
               Create room
@@ -133,7 +133,7 @@ function Header({ create }) {
               className="size-11 rounded-full md:hidden"
               aria-label="Open menu"
             >
-              <Menu className="size-5.5" />
+              <Menu className="size-5" />
             </Button>
           </SheetTrigger>
           <SheetContent
@@ -387,15 +387,16 @@ const HomePage = () => {
     <div id="top">
       <Header create={start} />
       <main className={container}>
-        <section className="pt-13 text-center md:pt-hero">
-          <h1 className="mx-auto max-w-[13ch] text-balance text-hero leading-[1.08] font-semibold tracking-display md:max-w-none">
-            Code together, in real time.
+        <section className="pt-8 md:pt-hero">
+          <h1 className="text-hero font-medium tracking-display">
+            Code together,{" "}
+            <span className="block text-link">in real time.</span>
           </h1>
-          <p className="mx-auto mt-4 mb-6 max-w-[34ch] text-balance text-intro tracking-intro text-secondary-foreground md:max-w-none">
+          <p className="mt-4 mb-6 max-w-[34ch] text-balance text-base text-secondary-foreground md:max-w-none">
             Edit and run code in one shared browser workspace.
           </p>
-          <div className="flex items-center justify-center gap-3">
-            <Button asChild className={pill}>
+          <div className="flex items-center gap-3">
+            <Button asChild className={cn(pill, "text-sm")}>
               <a href="#start" onClick={start}>
                 Create room
               </a>
@@ -405,7 +406,7 @@ const HomePage = () => {
               variant="outline"
               className={cn(
                 pill,
-                "bg-card hover:bg-secondary dark:border-border dark:bg-card dark:hover:bg-secondary",
+                "bg-card text-sm hover:bg-secondary dark:border-border dark:bg-card dark:hover:bg-secondary",
               )}
             >
               <a href="#start" onClick={(event) => start(event, true)}>
@@ -413,7 +414,7 @@ const HomePage = () => {
               </a>
             </Button>
           </div>
-          <div className="relative isolate mx-auto mt-11 max-w-5xl motion-safe:animate-settle md:mt-12 max-[681px]:max-w-107.5 before:absolute before:-inset-x-4 before:-inset-y-[12%] before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
+          <div className="relative isolate mx-auto mt-11 motion-safe:animate-settle md:mt-28 max-[681px]:max-w-107.5 before:absolute before:-inset-x-4 before:-inset-y-[12%] before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
             <Capture
               name="room"
               hero
@@ -432,7 +433,7 @@ const HomePage = () => {
                 <Card className="grid h-43 place-items-center rounded-card border-0 bg-secondary p-3 shadow-none ring-0 [&_img]:max-h-36 min-[961px]:h-54 min-[961px]:p-4 min-[961px]:[&_img]:max-h-41">
                   <Capture name={name} />
                 </Card>
-                <h3 className="mt-4 mb-2 text-balance text-feature leading-tight font-semibold tracking-feature md:mt-6 md:mb-3 md:text-xl min-[961px]:text-2xl">
+                <h3 className="mt-4 mb-2 text-balance text-lg leading-tight font-semibold tracking-feature md:mt-6 md:mb-3 md:text-xl">
                   {title}
                 </h3>
                 <p className="max-w-[65ch] text-pretty text-secondary-foreground">
@@ -540,7 +541,7 @@ const HomePage = () => {
           "relative flex flex-wrap items-center gap-4 py-8 md:flex-nowrap md:gap-5",
         )}
       >
-        <Brand />
+        <Brand className="text-brand" />
         <Links className="order-3 w-full md:absolute md:left-1/2 md:order-none md:w-auto md:-translate-x-1/2" />
         <Appearance />
       </footer>
