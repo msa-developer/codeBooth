@@ -29,8 +29,8 @@ const heading =
   "max-w-[30ch] text-balance text-band leading-[1.12] font-semibold tracking-band";
 const pill =
   "h-12 rounded-full px-6 text-base motion-safe:active:scale-97 max-md:px-4";
-const link =
-  "py-3 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline";
+const headerLink =
+  "h-13 justify-start rounded-full px-3 text-2xl focus-visible:text-foreground md:h-8 md:text-base";
 const desktopHeaderQuery = "(min-width: 48rem)";
 
 function Brand({ className }) {
@@ -52,17 +52,18 @@ function Links({ className, onClick }) {
   return (
     <nav
       aria-label="Page sections"
-      className={cn(
-        "flex items-center gap-8 text-sm font-medium text-secondary-foreground",
-        className,
-      )}
+      className={cn("flex items-center gap-1 text-muted-foreground", className)}
     >
-      <a className={link} href="#features" onClick={onClick}>
-        Features
-      </a>
-      <a className={link} href="#how-it-works" onClick={onClick}>
-        How it works
-      </a>
+      <Button asChild variant="ghost" className={headerLink}>
+        <a href="#features" onClick={onClick}>
+          Features
+        </a>
+      </Button>
+      <Button asChild variant="ghost" className={headerLink}>
+        <a href="#how-it-works" onClick={onClick}>
+          How it works
+        </a>
+      </Button>
     </nav>
   );
 }
@@ -112,7 +113,7 @@ function Header({ create }) {
         )}
       >
         <Brand className="gap-1.5 text-lg md:text-xl [&_svg]:size-6" />
-        <Links className="hidden gap-6 text-muted-foreground md:flex" />
+        <Links className="hidden md:flex" />
         <div className="flex items-center gap-2 md:justify-self-end">
           <Button
             asChild
@@ -153,7 +154,7 @@ function Header({ create }) {
               </Button>
             </SheetClose>
             <Links
-              className="my-7 flex-col items-stretch gap-1 text-xl text-muted-foreground"
+              className="my-7 flex-col items-stretch"
               onClick={selectSection}
             />
           </SheetContent>
