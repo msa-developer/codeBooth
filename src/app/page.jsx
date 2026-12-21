@@ -1,18 +1,45 @@
 "use client";
 
-import { useToast } from "@chakra-ui/react";
-import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Menu, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
 import Appearance from "../components/Appearance";
-import { SyncMark, MenuIcon, CloseIcon } from "../components/icons";
+import { SyncMark } from "../components/icons";
+
+const container = "mx-auto w-full max-w-7xl px-4 sm:px-6 min-[961px]:px-10";
+const band = "grid gap-8 border-b py-band";
+const split = "items-center md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]";
+const heading =
+  "max-w-[30ch] text-balance text-band leading-[1.12] font-semibold tracking-band";
+const pill =
+  "h-12 rounded-full px-6 text-base motion-safe:active:scale-97 max-md:px-4";
+const link =
+  "py-3 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline";
 
 function Brand() {
   return (
-    <a className="brand" href="#top">
-      <span className="brand-mark">
+    <a
+      className="mr-auto flex items-center gap-2 text-brand font-semibold tracking-tight"
+      href="#top"
+    >
+      <span className="grid size-7 place-items-center rounded-input bg-primary text-primary-foreground [&_svg]:size-4.5">
         <SyncMark />
       </span>
       Sync
@@ -20,22 +47,32 @@ function Brand() {
   );
 }
 
-function Links({ onClick }) {
+function Links({ className, onClick }) {
   return (
-    <nav className="links" onClick={onClick}>
-      <a href="#features">Features</a>
-      <a href="#how-it-works">How it works</a>
+    <nav
+      className={cn(
+        "flex items-center gap-8 text-sm font-medium text-secondary-foreground",
+        className,
+      )}
+      onClick={onClick}
+    >
+      <a className={link} href="#features">
+        Features
+      </a>
+      <a className={link} href="#how-it-works">
+        How it works
+      </a>
     </nav>
   );
 }
 
 function Header({ create }) {
-  const drawer = useRef(null);
+  const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const scroll = () => setScrolled(window.scrollY > 0);
     const desktop = matchMedia("(min-width: 768px)");
-    const close = () => drawer.current.close();
+    const close = () => setOpen(false);
     scroll();
     window.addEventListener("scroll", scroll);
     desktop.addEventListener("change", close);
@@ -45,49 +82,78 @@ function Header({ create }) {
     };
   }, []);
   return (
-    <header className={scrolled ? "scrolled" : ""}>
-      <div className="container bar">
-        <Brand />
-        <Links />
-        <Appearance />
-        <a href="#start" className="pill primary" onClick={create}>
-          Create room
-        </a>
-        <button
-          className="menu-button"
-          aria-label="Open menu"
-          aria-haspopup="dialog"
-          onClick={() => drawer.current.showModal()}
-        >
-          <MenuIcon />
-        </button>
-      </div>
-      <dialog
-        ref={drawer}
-        aria-label="Menu"
-        onClick={(e) => {
-          if (e.target === drawer.current) drawer.current.close();
-        }}
+    <header
+      className={cn(
+        "top-0 z-10 bg-background md:sticky motion-safe:transition-[margin,box-shadow]",
+        scrolled && "md:mb-3 md:shadow-[0_1px_var(--border)]",
+      )}
+    >
+      <div
+        className={cn(
+          container,
+          "relative flex h-16 items-center gap-2 motion-safe:transition-[height] md:h-18 md:gap-5",
+          scrolled && "md:h-15",
+        )}
       >
-        <div className="drawer">
-          <button
-            className="menu-button"
-            aria-label="Close menu"
-            onClick={() => drawer.current.close()}
+        <Brand />
+        <Links className="absolute left-1/2 hidden -translate-x-1/2 md:flex" />
+        <Appearance className="max-md:hidden" />
+        <Button asChild className={cn(pill, "h-11 px-5 text-sm")}>
+          <a href="#start" onClick={create}>
+            Create room
+          </a>
+        </Button>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-full md:hidden"
+              aria-label="Open menu"
+            >
+              <Menu className="size-5.5" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent
+            side="left"
+            showCloseButton={false}
+            aria-describedby={undefined}
+            className="gap-0 bg-background px-5 py-3 shadow-none data-[side=left]:h-dvh data-[side=left]:w-[85%] data-[side=left]:max-w-90 data-[side=left]:border-0 data-[side=left]:sm:max-w-90"
           >
-            <CloseIcon />
-          </button>
-          <Links onClick={() => drawer.current.close()} />
-          <Appearance />
-        </div>
-      </dialog>
+            <SheetTitle className="sr-only">Menu</SheetTitle>
+            <SheetClose asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="ml-auto size-11 rounded-full"
+                aria-label="Close menu"
+              >
+                <X className="size-5.5" />
+              </Button>
+            </SheetClose>
+            <Links
+              className="my-7 flex-col items-start gap-1 text-xl"
+              onClick={() => setOpen(false)}
+            />
+            <Appearance className="[&_[data-slot=toggle-group-item]]:size-11" />
+          </SheetContent>
+        </Sheet>
+      </div>
     </header>
   );
 }
 
 function Capture({ name, alt = "", hero = false }) {
   return ["light", "dark"].map((mode) => (
-    <picture key={mode} className={mode}>
+    <picture
+      key={mode}
+      className={cn(
+        mode === "light" ? "block dark:hidden" : "hidden dark:block",
+        hero
+          ? "aspect-[1056/452] max-[681px]:aspect-[400/535]"
+          : "max-w-full overflow-hidden rounded-input border",
+      )}
+    >
       {hero && (
         <source
           media="(max-width: 680px)"
@@ -98,6 +164,7 @@ function Capture({ name, alt = "", hero = false }) {
         src={`/previews/${name}-${mode}.png`}
         alt={alt}
         loading={hero ? "eager" : "lazy"}
+        className={hero ? "w-full rounded-card shadow-preview" : "w-auto"}
       />
     </picture>
   ));
@@ -140,62 +207,66 @@ const steps = [
 ];
 
 function Workflow() {
-  const [index, setIndex] = useState(0);
-  function move(event) {
-    const next = {
-      ArrowRight: (index + 1) % steps.length,
-      ArrowDown: (index + 1) % steps.length,
-      ArrowLeft: (index + steps.length - 1) % steps.length,
-      ArrowUp: (index + steps.length - 1) % steps.length,
-      Home: 0,
-      End: steps.length - 1,
-    }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    setIndex(next);
-    event.currentTarget.children[next].focus();
-  }
   return (
-    <section id="how-it-works" className="band workflow">
-      <div>
-        <h2>How it works</h2>
-        <div
-          role="tablist"
-          aria-label="Room setup"
-          aria-orientation="vertical"
-          onKeyDown={move}
-        >
-          {steps.map(([name, title], i) => (
-            <button
-              role="tab"
-              key={name}
-              id={name + "-tab"}
-              aria-selected={i === index}
-              aria-controls="instruction"
-              tabIndex={index === i ? 0 : -1}
-              onClick={() => setIndex(i)}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div
-        id="instruction"
-        role="tabpanel"
-        aria-labelledby={steps[index][0] + "-tab"}
-        tabIndex={0}
+    <section id="how-it-works">
+      <Tabs
+        defaultValue={steps[0][0]}
+        orientation="vertical"
+        className={cn(band, split)}
       >
-        <p>{steps[index][2]}</p>
-        <div className="stage">
-          <Capture key={index} name={steps[index][0]} />
+        <div>
+          <h2 className={heading}>How it works</h2>
+          <TabsList
+            aria-label="Room setup"
+            variant="line"
+            className="mt-6 grid h-auto w-full grid-cols-1 gap-0 rounded-none bg-transparent p-0 md:mt-10"
+            onKeyDown={(event) => {
+              if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+              event.preventDefault();
+              const tabs = Array.from(
+                event.currentTarget.querySelectorAll('[role="tab"]'),
+              );
+              const step = event.key === "ArrowRight" ? 1 : -1;
+              tabs[
+                (tabs.indexOf(event.target) + step + tabs.length) % tabs.length
+              ].focus();
+            }}
+          >
+            {steps.map(([name, title]) => (
+              <TabsTrigger
+                key={name}
+                value={name}
+                className="min-h-12 w-full justify-start rounded-none border-0 border-l-2 border-border bg-transparent px-5 py-3 text-left text-(length:--text-step) font-normal tracking-step text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-l-link data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none after:hidden dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-l-link!"
+              >
+                {title}
+              </TabsTrigger>
+            ))}
+          </TabsList>
         </div>
-      </div>
+        {steps.map(([name, , description]) => (
+          <TabsContent
+            key={name}
+            value={name}
+            className="flex-col gap-4 text-base data-[state=active]:flex md:flex-col-reverse"
+          >
+            <p className="min-h-[3.1em] text-balance text-center text-secondary-foreground">
+              {description}
+            </p>
+            <Card className="grid h-stage place-items-center rounded-card border-0 bg-secondary p-4 shadow-none ring-0 md:p-6 [&_img]:max-h-stage-image max-md:[&_img]:max-h-86">
+              <Capture name={name} />
+            </Card>
+          </TabsContent>
+        ))}
+      </Tabs>
     </section>
   );
 }
+
+const field =
+  "mt-2 mb-5 h-12 rounded-input border-input bg-card px-3 text-base placeholder:text-muted-foreground hover:border-foreground focus-visible:border-input focus-visible:ring-0 dark:bg-card";
+const label = "block text-sm leading-[1.55] font-medium";
+
 const HomePage = () => {
-  const toast = useToast();
   const [NewId, setNewId] = useState("");
   const [user, setUser] = useState("");
   const [roomName, setRoomName] = useState("");
@@ -205,7 +276,6 @@ const HomePage = () => {
   /* Ask the server whether this room ID exists (debounced while typing). */
   useEffect(() => {
     const id = NewId.trim();
-    setRoomInfo(null);
     if (!id) return;
     let active = true;
     const timer = setTimeout(() => {
@@ -226,30 +296,31 @@ const HomePage = () => {
   });
   const nameWrong = action === "nameMismatch";
 
+  function changeRoomId(id) {
+    setRoomInfo(null);
+    setNewId(id);
+  }
+
   const CreateId = (e) => {
     e?.preventDefault?.();
-    setNewId(newRoomId());
+    changeRoomId(newRoomId());
   };
 
   const JoinNow = async (event) => {
     event.preventDefault();
     if (!user.trim()) {
-      toast({
-        status: "error",
-        description: "Enter your name so teammates can see you.",
+      toast.error("Enter your name so teammates can see you.", {
         duration: 2000,
       });
       return;
     }
     if (action !== "join" && action !== "create") {
-      toast({
-        status: "error",
-        description:
-          action === "nameMismatch"
-            ? "Room ID is in use with a different room name. Fix the name or create a new ID."
-            : "Enter a room ID and room name first.",
-        duration: 2500,
-      });
+      toast.error(
+        action === "nameMismatch"
+          ? "Room ID is in use with a different room name. Fix the name or create a new ID."
+          : "Enter a room ID and room name first.",
+        { duration: 2500 },
+      );
       return;
     }
     // Enter can beat the debounced lookup. Check before navigating in that case.
@@ -290,25 +361,36 @@ const HomePage = () => {
       .focus({ preventScroll: true });
   }
   return (
-    <div className="home" id="top">
+    <div id="top">
       <Header create={start} />
-      <main className="container">
-        <section className="hero">
-          <h1>Code together, in real time.</h1>
-          <p>Edit and run code in one shared browser workspace.</p>
-          <div className="actions">
-            <a className="pill primary" href="#start" onClick={start}>
-              Create room
-            </a>
-            <a
-              className="pill"
-              href="#start"
-              onClick={(event) => start(event, true)}
+      <main className={container}>
+        <section className="pt-13 text-center md:pt-hero">
+          <h1 className="mx-auto max-w-[13ch] text-balance text-hero leading-[1.08] font-semibold tracking-display md:max-w-none">
+            Code together, in real time.
+          </h1>
+          <p className="mx-auto mt-4 mb-6 max-w-[34ch] text-balance text-intro tracking-intro text-secondary-foreground md:max-w-none">
+            Edit and run code in one shared browser workspace.
+          </p>
+          <div className="flex items-center justify-center gap-3">
+            <Button asChild className={pill}>
+              <a href="#start" onClick={start}>
+                Create room
+              </a>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              className={cn(
+                pill,
+                "bg-card hover:bg-secondary dark:border-border dark:bg-card dark:hover:bg-secondary",
+              )}
             >
-              Join a room
-            </a>
+              <a href="#start" onClick={(event) => start(event, true)}>
+                Join a room
+              </a>
+            </Button>
           </div>
-          <div className="preview">
+          <div className="relative isolate mx-auto mt-11 max-w-5xl motion-safe:animate-settle md:mt-12 max-[681px]:max-w-107.5 before:absolute before:-inset-x-4 before:-inset-y-[12%] before:-z-10 before:bg-preview-glow sm:before:-inset-x-6 min-[961px]:before:-inset-x-10">
             <Capture
               name="room"
               hero
@@ -316,85 +398,127 @@ const HomePage = () => {
             />
           </div>
         </section>
-        <section className="band" id="features" aria-label="Features">
-          <h2>Inside a Sync room</h2>
-          <div className="features">
+        <section className={band} id="features" aria-label="Features">
+          <h2 className={heading}>Inside a Sync room</h2>
+          <div className="grid gap-8 md:grid-cols-3 md:max-[961px]:gap-4">
             {features.map(([name, title, body]) => (
-              <article key={name}>
-                <div className="sample">
+              <article
+                key={name}
+                className="mx-auto w-full max-w-110 md:max-w-none"
+              >
+                <Card className="grid h-43 place-items-center rounded-card border-0 bg-secondary p-3 shadow-none ring-0 [&_img]:max-h-36 min-[961px]:h-54 min-[961px]:p-4 min-[961px]:[&_img]:max-h-41">
                   <Capture name={name} />
-                </div>
-                <h3>{title}</h3>
-                <p>{body}</p>
+                </Card>
+                <h3 className="mt-4 mb-2 text-balance text-feature leading-tight font-semibold tracking-feature md:mt-6 md:mb-3 md:text-xl min-[961px]:text-2xl">
+                  {title}
+                </h3>
+                <p className="max-w-[65ch] text-pretty text-secondary-foreground">
+                  {body}
+                </p>
               </article>
             ))}
           </div>
         </section>
         <Workflow />
-        <section className="band setup" id="start">
+        <section className={cn(band, split)} id="start">
           <div>
-            <h2>Start a room</h2>
-            <p>
+            <h2 className={heading}>Start a room</h2>
+            <p className="mt-4 max-w-[45ch] text-pretty text-secondary-foreground">
               Generate a new ID or paste one from a teammate to join their room.
             </p>
           </div>
-          <form onSubmit={JoinNow}>
-            <div className="id-label">
-              <label htmlFor="room-id">Room ID</label>
-              <button type="button" onClick={CreateId}>
-                {NewId ? "New ID" : "Generate ID"}
-              </button>
-            </div>
-            <input
-              id="room-id"
-              type="text"
-              autoComplete="off"
-              placeholder="Paste or generate an ID"
-              value={NewId}
-              onChange={(e) => setNewId(e.target.value)}
-            />
-            <label htmlFor="room-name">Room name</label>
-            <input
-              id="room-name"
-              type="text"
-              autoComplete="off"
-              placeholder="e.g. Pair practice"
-              value={roomName}
-              onChange={(e) => setRoomName(e.target.value)}
-              aria-invalid={nameWrong}
-              aria-describedby={nameWrong ? "room-name-error" : undefined}
-            />
-            {nameWrong && (
-              <p role="alert" id="room-name-error">
-                Wrong room name for this ID. Enter the exact room name or
-                generate a new ID.
+          <Card className="mx-auto block w-full max-w-110 rounded-card border p-5 text-foreground shadow-none ring-0 md:p-8">
+            <form onSubmit={JoinNow}>
+              <div className="flex items-center justify-between">
+                <Label className={label} htmlFor="room-id">
+                  Room ID
+                </Label>
+                <Button
+                  variant="link"
+                  className="-my-3 h-11 p-0 text-link"
+                  type="button"
+                  onClick={CreateId}
+                >
+                  {NewId ? "New ID" : "Generate ID"}
+                </Button>
+              </div>
+              <Input
+                className={field}
+                id="room-id"
+                type="text"
+                autoComplete="off"
+                placeholder="Paste or generate an ID"
+                value={NewId}
+                onChange={(e) => changeRoomId(e.target.value)}
+              />
+              <Label className={label} htmlFor="room-name">
+                Room name
+              </Label>
+              <Input
+                className={field}
+                id="room-name"
+                type="text"
+                autoComplete="off"
+                placeholder="e.g. Pair practice"
+                value={roomName}
+                onChange={(e) => setRoomName(e.target.value)}
+                aria-invalid={nameWrong}
+                aria-describedby={nameWrong ? "room-name-error" : undefined}
+              />
+              {nameWrong && (
+                <p
+                  role="alert"
+                  id="room-name-error"
+                  className="-mt-2 mb-4 text-sm leading-[1.55] text-destructive"
+                >
+                  Wrong room name for this ID. Enter the exact room name or
+                  generate a new ID.
+                </p>
+              )}
+              <Label className={label} htmlFor="username">
+                Your name
+              </Label>
+              <Input
+                className={field}
+                id="username"
+                type="text"
+                autoComplete="off"
+                value={user}
+                onChange={(e) => setUser(e.target.value)}
+                placeholder="How teammates see you"
+              />
+              <Button
+                className={cn(
+                  pill,
+                  "mt-6 w-full disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100",
+                )}
+                type="submit"
+                disabled={!ready}
+              >
+                {action === "create" ? "Create room" : "Join room"}
+              </Button>
+              <p
+                role="status"
+                className="mt-3 min-h-[1.55em] text-center text-sm leading-[1.55] text-secondary-foreground"
+              >
+                {action === "join"
+                  ? "Room found. Ready to join."
+                  : action === "create"
+                    ? "Your room will open when you continue."
+                    : ""}
               </p>
-            )}
-            <label htmlFor="username">Your name</label>
-            <input
-              id="username"
-              type="text"
-              autoComplete="off"
-              value={user}
-              onChange={(e) => setUser(e.target.value)}
-              placeholder="How teammates see you"
-            />
-            <button className="pill primary" type="submit" disabled={!ready}>
-              {action === "create" ? "Create room" : "Join room"}
-            </button>
-            <p role="status">
-              {action === "join"
-                ? "Room found. Ready to join."
-                : action === "create"
-                  ? "Your room will open when you continue."
-                  : ""}
-            </p>
-          </form>
+            </form>
+          </Card>
         </section>
       </main>
-      <footer className="container bar">
+      <footer
+        className={cn(
+          container,
+          "relative flex flex-wrap items-center gap-4 py-8 md:flex-nowrap md:gap-5",
+        )}
+      >
         <Brand />
-        <Links />
+        <Links className="order-3 w-full md:absolute md:left-1/2 md:order-none md:w-auto md:-translate-x-1/2" />
         <Appearance />
       </footer>
     </div>

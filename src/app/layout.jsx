@@ -1,7 +1,5 @@
 import { AppearanceProvider } from "../components/Appearance";
-import Providers from "./providers";
-import "./tokens.css";
-import "./base.css";
+import "./globals.css";
 
 export const metadata = {
   title: "Sync | Real-time collaborative code editor",
@@ -17,7 +15,12 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+      className="overflow-x-clip scroll-pt-3 scheme-light [scrollbar-color:var(--muted-foreground)_var(--background)] md:scroll-pt-24 dark:scheme-dark motion-safe:has-[#top]:scroll-smooth"
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -29,14 +32,13 @@ export default function RootLayout({ children }) {
           root.dataset.syncTheme = root.dataset.mode === "System"
             ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
             : mode.toLowerCase();
+          root.classList.toggle("dark", root.dataset.syncTheme === "dark");
         })()`,
           }}
         />
       </head>
-      <body style={{ margin: 0 }}>
-        <Providers>
-          <AppearanceProvider>{children}</AppearanceProvider>
-        </Providers>
+      <body className="overflow-x-clip bg-background font-sans text-base leading-[1.55] text-foreground antialiased caret-link">
+        <AppearanceProvider>{children}</AppearanceProvider>
       </body>
     </html>
   );
