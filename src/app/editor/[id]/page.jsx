@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardFooter } from "@/components/ui/card";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { gsap, useMotion } from "@/lib/motion";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  ArrowLeft,
   Users,
   Check,
   Copy,
@@ -101,15 +102,48 @@ export default function Workspace() {
 
   if (error || !s)
     return (
-      <div className={cn(frame, "items-center justify-center gap-4.5")}>
-        <span role="status">{error || "Connecting to room…"}</span>
-        {error && (
-          <Button variant="ghost" onClick={() => location.reload()}>
-            Try again
-          </Button>
-        )}
-        <Link href="/">Return home</Link>
-      </div>
+      <main className="relative isolate grid min-h-dvh place-items-center bg-background px-4 py-8 text-foreground">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-preview-glow bg-size-[min(100%,44rem)_28rem] bg-center bg-no-repeat opacity-50"
+        />
+        <Card className="w-full max-w-sm gap-0 rounded-card py-0 ring-border">
+          <div className="flex flex-col items-center gap-5 px-5 pt-8 pb-7 text-center sm:px-8">
+            <div aria-hidden="true" className="relative grid size-18 place-items-center">
+              <div className="grid size-12 place-items-center rounded-card border border-stage-border bg-stage">
+                <SyncMark className="size-6" />
+              </div>
+              <span className="absolute inset-0 rounded-full border border-stage-border" />
+              {!error && (
+                <span className="absolute inset-0 [--animate-spin:spin_2.4s_linear_infinite] motion-safe:animate-spin">
+                  <span className="absolute top-0 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-link" />
+                </span>
+              )}
+            </div>
+            <div role="status">
+              <h1 className="text-xl font-semibold tracking-step">
+                {error ? "Couldn’t connect" : "Connecting to room…"}
+              </h1>
+              {error && (
+                <p className="mt-2 text-pretty text-sm text-muted-foreground">{error}</p>
+              )}
+            </div>
+          </div>
+          <CardFooter className="flex-wrap justify-center gap-2 bg-background/40 px-4 py-4">
+            {error && (
+              <Button className="h-11 rounded-full px-4" onClick={() => location.reload()}>
+                Try again
+              </Button>
+            )}
+            <Button asChild variant="outline" className="h-11 rounded-full px-4">
+              <Link href="/">
+                <ArrowLeft aria-hidden="true" />
+                Return home
+              </Link>
+            </Button>
+          </CardFooter>
+        </Card>
+      </main>
     );
   const mine = s.owner === s.self,
     me = s.people.find((p) => p.id === s.self),
