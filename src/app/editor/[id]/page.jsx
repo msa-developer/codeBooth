@@ -70,6 +70,7 @@ export default function Workspace() {
   const [desktopTiles, setDesktopTiles] = useState(null);
   const [mobileTiles, setMobileTiles] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [runPending, setRunPending] = useState(false);
   const participantsToggle = useRef(null);
   const copyTimer = useRef(null);
   const copyIcons = useRef(null);
@@ -166,10 +167,18 @@ export default function Workspace() {
   const mine = s.owner === s.self,
     me = s.people.find((p) => p.id === s.self),
     owner = s.people.find((p) => p.id === s.owner);
-  const run = () => {
-    if (online && !s.running && s.code.trim())
-      post("run", { token }).catch((e) => notify(e.message));
-  };
+  const running = runPending || s.running;
+  async function run() {
+    if (!online || running || !s.code.trim()) return;
+    setRunPending(true);
+    try {
+      await post("run", { token });
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setRunPending(false);
+    }
+  }
   function toggleChat() {
     if (matchMedia(roomViewport).matches) {
       show(!chat);
@@ -261,17 +270,21 @@ export default function Workspace() {
             </NativeSelect>
             <div id="switcher" />
             <Button
-              variant="workspace"
-              className="bg-link text-link-foreground hover:bg-link max-room:px-1.5"
-              disabled={!online || !s.code.trim() || s.running}
+              size="lg"
+              className="w-17 rounded-md px-1.5 aria-busy:opacity-100"
+              aria-label="Run"
+              aria-busy={running}
+              disabled={!online || !s.code.trim() || running}
               onClick={run}
             >
-              {s.running ? (
-                <Spinner />
+              {running ? (
+                <Spinner className="size-4" />
               ) : (
-                <Play aria-hidden="true" />
+                <>
+                  <Play aria-hidden="true" />
+                  Run
+                </>
               )}
-              {s.running ? "Running…" : "Run"}
             </Button>
           </div>
           <section className="relative min-h-0 flex-1 overflow-hidden [&_.monaco-editor_.overflow-guard:focus-within]:outline-2 [&_.monaco-editor_.overflow-guard:focus-within]:-outline-offset-2 [&_.monaco-editor_.overflow-guard:focus-within]:outline-ring">
