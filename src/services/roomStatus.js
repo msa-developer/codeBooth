@@ -16,3 +16,6 @@ export const classifyRoom = ({ roomId, roomName, serverRoom }) => {
   if (stored && stored !== name) return "nameMismatch";
   return name ? "join" : "idle";
 };
+
+export const roomLoadingMessage = (creating) =>
+  creating ? "Creating a room…" : "Connecting to room…";

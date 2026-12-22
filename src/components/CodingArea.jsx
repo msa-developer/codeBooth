@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { useRef, useEffect, useState, useEffectEvent } from "react";
 import dynamic from "next/dynamic";
 
 const editorFont = "'JetBrainsMono Nerd Font Mono'";
@@ -232,12 +233,110 @@ function defineDarkTheme(monaco) {
   });
 }
 
-export default function CodingArea({ state, edit, canEdit, run }) {
+function PresenterTracking({ editor, monaco, canEdit, send, viewRef }) {
+  const [following, follow] = useState(true);
+  const latest = useRef();
+  const publish = useEffectEvent((view) => send("view", view));
+
+  useEffect(() => {
+    if (canEdit) {
+      let timer;
+      function broadcast() {
+        timer = undefined;
+        const selection = editor.getSelection();
+        const range = editor.getVisibleRanges()[0];
+        if (!selection || !range) return;
+        publish({
+          anchor: [selection.selectionStartLineNumber, selection.selectionStartColumn],
+          cursor: [selection.positionLineNumber, selection.positionColumn],
+          top: [range.startLineNumber, range.startColumn],
+        });
+      }
+      function schedule() {
+        timer ??= setTimeout(broadcast, 100);
+      }
+      schedule();
+      const cursor = editor.onDidChangeCursorSelection(schedule);
+      const scroll = editor.onDidScrollChange(schedule);
+      // New viewers need a sample even when the presenter is idle.
+      const heartbeat = setInterval(schedule, 3000);
+      return () => {
+        clearTimeout(timer);
+        clearInterval(heartbeat);
+        cursor.dispose();
+        scroll.dispose();
+      };
+    }
+
+    const marks = editor.createDecorationsCollection();
+    function display(view) {
+      latest.current = view;
+      const { anchor, cursor, top } = view;
+      marks.set([
+        {
+          range: new monaco.Selection(...anchor, ...cursor),
+          options: { className: "bg-link opacity-30" },
+        },
+        {
+          range: new monaco.Range(...cursor, ...cursor),
+          options: { beforeContentClassName: "border-l-2 border-link" },
+        },
+      ]);
+      if (following) {
+        const position = editor.getModel().validatePosition({ lineNumber: top[0], column: top[1] });
+        editor.setScrollTop(Math.max(0, editor.getTopForPosition(position.lineNumber, position.column) - 14));
+      }
+    }
+    viewRef.current = display;
+    if (latest.current) display(latest.current);
+    const content = editor.onDidChangeModelContent(() => {
+      if (latest.current) display(latest.current);
+    });
+    const node = editor.getDomNode();
+    const pause = () => follow(false);
+    const pointer = event => {
+      if (event.target.closest(".scrollbar")) pause();
+    };
+    const key = event => {
+      if (["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) pause();
+    };
+    node.addEventListener("wheel", pause, true);
+    node.addEventListener("touchmove", pause, true);
+    node.addEventListener("pointerdown", pointer, true);
+    node.addEventListener("keydown", key, true);
+    return () => {
+      viewRef.current = null;
+      content.dispose();
+      marks.clear();
+      node.removeEventListener("wheel", pause, true);
+      node.removeEventListener("touchmove", pause, true);
+      node.removeEventListener("pointerdown", pointer, true);
+      node.removeEventListener("keydown", key, true);
+    };
+  }, [canEdit, editor, following, monaco, viewRef]);
+
+  if (canEdit) return null;
+  return (
+    <Button
+      variant="workspace"
+      className="absolute right-4 bottom-2 z-5 h-7 shadow-sm"
+      aria-pressed={following}
+      title={following ? "Pause following" : "Follow presenter"}
+      onClick={() => follow(!following)}
+    >
+      {following ? "Following presenter" : "Resume following"}
+    </Button>
+  );
+}
+
+export default function CodingArea({ state, edit, canEdit, run, online, send, viewRef }) {
+  const [instance, setInstance] = useState();
   const runRef = useRef(run);
   useEffect(() => {
     runRef.current = run;
   }, [run]);
   const OnMount = (editor, monaco) => {
+    setInstance({ editor, monaco });
     // Monaco may measure the fallback font before the web font loads.
     document.fonts.load(`1em ${editorFont}`).then(
       () => monaco.editor.remeasureFonts(),
@@ -284,28 +383,33 @@ export default function CodingArea({ state, edit, canEdit, run }) {
   };
 
   return (
-    <Editor
-      height="100%"
-      language={state.language}
-      value={state.code}
-      theme="codebooth-dark"
-      beforeMount={defineDarkTheme}
-      onMount={OnMount}
-      onChange={(code) => {
-        if (canEdit && code !== state.code) edit(code, state.language);
-      }}
-      options={{
-        readOnly: !canEdit,
-        minimap: { enabled: false },
-        automaticLayout: true,
-        fontSize: 15,
-        lineHeight: 24,
-        lineNumbersMinChars: 3,
-        padding: { top: 14 },
-        fontFamily: `${editorFont}, 'Geist Mono', monospace`,
-        wordWrap: "on",
-      }}
-    />
+    <>
+      {instance && online && (
+        <PresenterTracking key={state.epoch} {...instance} {...{ canEdit, send, viewRef }} />
+      )}
+      <Editor
+        height="100%"
+        language={state.language}
+        value={state.code}
+        theme="codebooth-dark"
+        beforeMount={defineDarkTheme}
+        onMount={OnMount}
+        onChange={(code) => {
+          if (canEdit && code !== state.code) edit(code, state.language);
+        }}
+        options={{
+          readOnly: !canEdit,
+          minimap: { enabled: false },
+          automaticLayout: true,
+          fontSize: 15,
+          lineHeight: 24,
+          lineNumbersMinChars: 3,
+          padding: { top: 14 },
+          fontFamily: `${editorFont}, 'Geist Mono', monospace`,
+          wordWrap: "on",
+        }}
+      />
+    </>
   );
 }
 export { LANGUAGES };

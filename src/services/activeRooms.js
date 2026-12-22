@@ -56,20 +56,21 @@ export async function joinRoom({ roomId, roomName, username, token }) {
         .where(and(roomMembersOf(room.id), active, eq(roomMembers.token, token),
           eq(roomMembers.name, username)));
       if (!member) return { status: 401 };
-      return room.name === roomName ? member : { status: 409 };
+      return room.name === roomName ? { ...member, created: false } : { status: 409 };
     }
 
     if (room) room = await prune(tx, room);
     if (room && room.name !== roomName) return { status: 409 };
     const id = randomUUID();
-    if (!room) {
+    const created = !room;
+    if (created) {
       [room] = await tx.insert(rooms).values({ publicId: roomId, name: roomName, owner: id }).returning();
     }
     const [member] = await tx.insert(roomMembers)
       .values({ id, roomId: room.id, name: username, expiresAt: grace })
       .returning({ token: roomMembers.token });
     await update(tx, room);
-    return member;
+    return { ...member, created };
   });
 }
 
@@ -125,7 +126,7 @@ export async function disconnectMember(token, connectionId) {
     await tx.update(roomMembers).set({
       connectionId: null, connectedUntil: null, expiresAt: grace,
     }).where(memberIs(member.id));
-    await update(tx, room, { presenter: room.presenter === member.id ? null : room.presenter });
+    await update(tx, room);
   });
 }
 
@@ -142,13 +143,12 @@ export async function roomSnapshot({ roomId, memberId, connectionId }) {
     if (!self?.active) return;
     if (self.connectionId && self.connectionId !== connectionId) return { replaced: true };
     if (!self.online) return { reconnecting: true };
-    const { owner, epoch, revision, version, code, language, presenter } = room;
+    const { owner, epoch, revision, version, code, language } = room;
     const running = !!room.runUntil && room.runUntil > Date.now();
     return {
       owner, epoch, revision, version, code, language, running, self: self.id,
       output: !running && room.runId ? "Execution timed out." : room.output,
       typing: !!room.typingUntil && room.typingUntil > Date.now(),
-      presenter: people.some((p) => p.id === presenter && p.online) ? presenter : null,
       people: people.map(({ id, name, hand, online }) => ({ id, name, hand, online })),
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -173,7 +173,6 @@ async function prune(tx, room, memberId) {
     changes.epoch = room.epoch + 1;
     changes.typingUntil = null;
   }
-  if (!people.some((p) => p.id === room.presenter && p.online)) changes.presenter = null;
   await update(tx, room, changes);
   return room;
 }
@@ -211,13 +210,6 @@ export async function applyMessage(token, connectionId, message) {
     } else if (type === "hand") {
       await tx.update(roomMembers).set({ hand: !member.hand }).where(memberIs(member.id));
       await update(tx, room);
-    } else if (type === "share") {
-      const [presenter] = await tx.select({ id: roomMembers.id }).from(roomMembers)
-        .where(and(memberIs(room.presenter), connected));
-      if (presenter) return false;
-      await update(tx, room, { presenter: member.id });
-    } else if (type === "stop" && room.presenter === member.id) {
-      await update(tx, room, { presenter: null });
     } else if (type === "emoji" && ["👍", "🎉", "❤️", "😂"].includes(emoji)) {
       await notify(tx, room, { emoji, by: member.name });
     } else return false;
@@ -262,4 +254,23 @@ export async function runRoom(request, execute) {
     await update(tx, room, { output, runId: null, runUntil: null });
     return { output, version: room.version + 1 };
   });
+}
+
+// Presence is transient. Check the lease and ownership in the same statement
+// as NOTIFY, without locking or updating the room on cursor movements.
+export async function publishView(token, connectionId, message) {
+  const { epoch, anchor, cursor, top } = message;
+  const position = (p) => Array.isArray(p) && p.length === 2 &&
+    p.every((n) => Number.isInteger(n) && n > 0 && n <= 100001);
+  if (!Number.isInteger(epoch) || epoch < 0 || epoch > 2147483647 ||
+      ![anchor, cursor, top].every(position)) return;
+  const view = JSON.stringify({ epoch, anchor, cursor, top });
+  await getDb().execute(sql`
+    SELECT pg_notify(${roomEvents}, json_build_object(
+      'roomId', r.id, 'owner', m.id, 'view', ${view}::json
+    )::text)
+    FROM rooms r JOIN room_members m ON m.room_id = r.id AND m.id = r.owner
+    WHERE m.token = ${token} AND m.connection_id = ${connectionId}
+      AND m.connected_until > clock_timestamp() AND r.epoch = ${epoch}
+  `);
 }

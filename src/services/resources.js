@@ -48,12 +48,16 @@ export async function authorize(token) {
               settings_override: {
                 recording: { mode: "disabled" },
                 transcription: { mode: "disabled", closed_caption_mode: "disabled" },
-                audio: { default_device: "speaker", mic_default_on: false },
-                video: { camera_default_on: false },
+                audio: { default_device: "speaker", mic_default_on: false, speaker_default_on: true },
+                video: {
+                  enabled: true,
+                  camera_default_on: false,
+                  target_resolution: { width: 1280, height: 720, bitrate: 1500000 },
+                },
               },
             },
           });
-          await call.updateCallMembers({ update_members: members });
+          await call.updateCallMembers({ update_members: [{ user_id: member.id, role: "call_member" }] });
         })(),
       ]);
       chat = chatResult.status === "fulfilled";
@@ -64,7 +68,7 @@ export async function authorize(token) {
     return {
       chat, video, key: process.env.STREAM_API_KEY, id: room.id, user,
       token: client.generateUserToken({
-        user_id: member.id, validity_in_seconds: 300, call_cids: ["sync:" + room.id],
+        user_id: member.id, role: "call_member", validity_in_seconds: 300, call_cids: ["sync:" + room.id],
       }),
     };
   })) || { status: 401 };

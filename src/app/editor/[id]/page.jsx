@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -32,6 +32,7 @@ import dynamic from "next/dynamic";
 import { SyncMark } from "@/components/icons";
 import CodingArea, { LANGUAGES } from "@/components/CodingArea";
 import { ParticipantsSidebar, ParticipantsSheet } from "@/components/ParticipantsSidebar";
+import { roomLoadingMessage } from "@/services/roomStatus";
 import { useRoom } from "@/services/useRoom";
 const roomViewport = "(min-width: 50.0625rem)";
 const frame =
@@ -52,6 +53,7 @@ export default function Workspace() {
   const id = decodeURIComponent(useParams().id);
   const {
     state: s,
+    viewRef,
     error,
     online,
     edit,
@@ -59,12 +61,14 @@ export default function Workspace() {
     leave,
     send,
     token,
+    creating,
   } = useRoom(id, notify);
   const [chat, show] = useState(false),
-    [mobile, view] = useState("code"),
+    [closingChat, setClosingChat] = useState(false),
     [unread, count] = useState(0),
     [emoji, pick] = useState(false),
     [height, resize] = useState(155);
+  const [leaving, setLeaving] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [participantsOpen, setParticipantsOpen] = useState(false);
   const [desktop, setDesktop] = useState(false);
@@ -73,6 +77,17 @@ export default function Workspace() {
   const [copiedId, setCopiedId] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [runPending, setRunPending] = useState(false);
+  const chatToggle = useRef(null);
+  const chatClose = useRef(null);
+
+  useEffect(() => {
+    if (chat) chatClose.current?.focus({ preventScroll: true });
+    if (!closingChat) return;
+    // Keep Stream visible for the fade, but resume unread counts immediately.
+    const timer = setTimeout(() => setClosingChat(false), 150);
+    return () => clearTimeout(timer);
+  }, [chat, closingChat]);
+
   const participantsToggle = useRef(null);
   const copyTimer = useRef(null);
   const copyIcons = useRef(null);
@@ -142,8 +157,8 @@ export default function Workspace() {
               )}
             </div>
             <div role="status">
-              <h1 className="text-xl font-semibold tracking-step">
-                {error ? "Couldn’t connect" : "Connecting to room…"}
+              <h1 className="min-h-lh text-xl font-semibold tracking-step">
+                {error ? "Couldn’t connect" : token && roomLoadingMessage(creating)}
               </h1>
               {error && (
                 <p className="mt-2 text-pretty text-sm text-muted-foreground">{error}</p>
@@ -183,18 +198,12 @@ export default function Workspace() {
     }
   }
   function toggleChat() {
-    if (matchMedia(roomViewport).matches) {
-      show(!chat);
-    } else {
-      view(mobile === "chat" ? "code" : "chat");
-      show(mobile !== "chat");
-    }
+    if (chat) chatToggle.current?.focus({ preventScroll: true });
+    setClosingChat(chat && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    show(!chat);
   }
   function changeParticipants(nextOpen) {
-    if (nextOpen) {
-      view("code");
-      show(false);
-    }
+    if (nextOpen && chat) toggleChat();
     setParticipantsOpen(nextOpen);
   }
   function restoreParticipantsFocus(event) {
@@ -237,31 +246,24 @@ export default function Workspace() {
           variant="workspace"
           className="text-call-exit"
           title="Leave room"
-          onClick={leave}
+          disabled={leaving}
+          onClick={async () => {
+            setLeaving(true);
+            if (await leave() === false) setLeaving(false);
+          }}
         >
           <LogOut />
           <span className="hidden room:inline">Leave room</span>
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1">
-        <ParticipantsSidebar
-          {...roster}
-          collapsed={collapsed}
-          toggle={() => setCollapsed(!collapsed)}
-          toggleRef={participantsToggle}
-          tilesRef={setDesktopTiles}
-        />
-        <main
-          className={cn(
-            "min-w-0 flex-1 flex-col room:flex",
-            mobile === "code" ? "flex" : "hidden",
-          )}
-        >
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <main inert={chat && !desktop} className="flex min-w-0 flex-1 flex-col">
+          <div id="compact-video" className="shrink-0 room:hidden" />
           <div className={bar}>
             <NativeSelect
               className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
               aria-label="Language"
-              disabled={!mine || !online}
+              disabled={!mine || !online || leaving}
               value={s.language}
               onChange={(e) => edit(s.code, e.target.value)}
             >
@@ -271,7 +273,6 @@ export default function Workspace() {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <div id="switcher" />
             <Button
               size="lg"
               className="w-17 rounded-md px-1.5 aria-busy:opacity-100"
@@ -293,11 +294,13 @@ export default function Workspace() {
           <section className="relative min-h-0 flex-1 overflow-hidden [&_.monaco-editor_.overflow-guard:focus-within]:outline-2 [&_.monaco-editor_.overflow-guard:focus-within]:-outline-offset-2 [&_.monaco-editor_.overflow-guard:focus-within]:outline-ring">
             <CodingArea
               state={s}
-              canEdit={mine && online}
+              viewRef={viewRef}
+              send={send}
+              online={online}
+              canEdit={mine && online && !leaving}
               edit={edit}
               run={run}
             />
-            <div id="presentation" />
           </section>
           <div className="flex min-h-11 items-center gap-2.5 border-t bg-background px-4 py-1.5 text-workspace [&_svg]:size-4.25 [&_svg]:shrink-0 [&_svg]:text-link">
             <CodeXml />
@@ -332,7 +335,7 @@ export default function Workspace() {
             }}
           />
           <Card
-            className="block h-(--output-height) max-h-[55%] shrink-0 overflow-auto rounded-none border-0 bg-card px-4.5 py-3 text-inherit shadow-none ring-0"
+            className="block h-(--output-height) max-h-[40%] shrink-0 overflow-auto rounded-none border-0 bg-card px-4.5 py-3 text-inherit shadow-none ring-0"
             style={{ "--output-height": `${height}px` }}
           >
             <b className="flex items-center gap-2.5 [&_svg]:size-4.25 [&_svg]:shrink-0">
@@ -344,33 +347,78 @@ export default function Workspace() {
             </pre>
           </Card>
         </main>
+        {!chat && (
+          <ParticipantsSidebar
+            {...roster}
+            collapsed={collapsed}
+            toggle={() => setCollapsed(!collapsed)}
+            toggleRef={participantsToggle}
+            tilesRef={setDesktopTiles}
+          />
+        )}
         <aside
+          id="editor-chat"
+          aria-label="Chat"
+          inert={!chat}
           className={cn(
-            "w-full shrink-0 flex-col overflow-auto bg-background room:w-chat room:border-l",
-            mobile === "chat" ? "flex" : "hidden",
-            chat ? "room:flex" : "room:hidden",
+            "absolute inset-y-0 right-0 z-10 w-full shrink-0 overflow-clip room:static room:z-auto",
+            "motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:max-room:transition-[translate]",
+            chat
+              ? "room:w-[24%] motion-safe:max-room:duration-250"
+              : "max-room:translate-x-full room:w-0 motion-safe:max-room:duration-180",
           )}
         >
-          <div className={bar}>
-            Chat
-            <Button
-              variant="workspace"
-              title="Close chat"
-              onClick={toggleChat}
-            >
-              <X />
-            </Button>
-          </div>
-          <div
-            id="messages"
-            className={String.raw`relative flex min-h-0 flex-1 [&>p]:m-3 [&_.str-chat]:w-full [&_.str-chat]:min-w-0 [&_.str-chat\_\_thread]:absolute [&_.str-chat\_\_thread]:inset-0 [&_.str-chat\_\_thread]:z-4`}
-          />
+          <Card className="h-full w-full gap-0 rounded-none bg-background py-0 ring-0 [--card-spacing:0px] room:border-l">
+            <CardHeader className="flex h-13.5 shrink-0 items-center gap-2 rounded-none border-b px-3">
+              <CardTitle role="heading" aria-level={2} className="text-sm font-semibold">
+                Chat
+              </CardTitle>
+              <Button
+                ref={chatClose}
+                variant="ghost"
+                size="icon-lg"
+                aria-label="Close chat"
+                title="Close chat"
+                onClick={toggleChat}
+                className="ml-auto text-muted-foreground"
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </CardHeader>
+            <div id="chat-video" className="shrink-0" />
+            <CardContent
+              id="messages"
+              className={cn(
+                "relative flex min-h-0 flex-1 px-0 motion-safe:transition-opacity motion-safe:duration-150 [&>p]:m-3 [&>p]:text-muted-foreground",
+                !chat && "opacity-0",
+                String.raw`
+                  [&_.str-chat]:w-full
+                  [&_.str-chat]:min-w-0
+                  [&_.str-chat\_\_thread]:absolute
+                  [&_.str-chat\_\_thread]:inset-0
+                  [&_.str-chat\_\_thread]:z-4
+                  [&_.str-chat]:[--str-chat\_\_background-core-app:var(--background)]!
+                  [&_.str-chat]:[--str-chat\_\_chat-bg-incoming:var(--secondary)]!
+                  [&_.str-chat]:[--str-chat\_\_chat-bg-outgoing:color-mix(in_srgb,var(--link)_22%,var(--background))]!
+                  [&_.str-chat]:[--str-chat\_\_border-core-default:var(--border)]!
+                  [&_.str-chat\_\_message-bubble]:rounded-xl!
+                  [&_.str-chat\_\_message-bubble]:text-foreground!
+                  [&_.str-chat\_\_message-text]:text-sm!
+                  [&_.str-chat\_\_message-composer-container]:bg-background!
+                  [&_.str-chat\_\_message-composer-container]:p-3!
+                  [&_.str-chat\_\_message-composer-compose-area]:rounded-xl!
+                  [&_.str-chat\_\_message-composer-compose-area]:bg-card!
+                  [&_.str-chat\_\_message-composer-compose-area:focus-within]:border-link!
+                `,
+              )}
+            />
+          </Card>
         </aside>
       </div>
       <footer
         className={cn(
           chrome,
-          "relative min-h-13.5 justify-center border-t room:min-h-16.25 max-room:[&_[data-slot=button]]:w-room-control max-room:[&_[data-slot=button]]:px-0 max-room-wide:[&_[data-slot=button]>span]:hidden",
+          "relative min-h-13.5 justify-center border-t room:min-h-16.25 [&_[data-slot=button]]:size-11 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:px-0 max-room:[&_[data-slot=button]]:size-room-control [&_[data-slot=button]>span]:sr-only",
         )}
       >
         <Sheet open={participantsOpen} onOpenChange={changeParticipants}>
@@ -425,7 +473,9 @@ export default function Workspace() {
           variant="workspace"
           title="Chat"
           aria-label="Chat"
-          aria-pressed={chat}
+          ref={chatToggle}
+          aria-expanded={chat}
+          aria-controls="editor-chat"
           onClick={toggleChat}
         >
           <MessageSquare />
@@ -433,11 +483,12 @@ export default function Workspace() {
           {unread || ""}
         </Button>
       </footer>
-      <Communication
+      {!leaving && <Communication
         key={s.self}
-        {...{ token, send, chat, count, notify, s }}
+        {...{ token, send, chat, closingChat, count, notify, s }}
+        desktop={desktop}
         tilesTarget={desktop ? desktopTiles : mobileTiles}
-      />
+      />}
     </div>
   );
 }

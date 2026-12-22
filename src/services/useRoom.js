@@ -1,3 +1,4 @@
+import { applySnapshot, disconnect, leaveAfterSync, queueEdit, waitForSync } from "./editSync.js";
 import { useState, useEffect, useRef } from "react";
 import { getRoomName } from "./username";
 export async function post(path, body) {
@@ -20,7 +21,8 @@ export function useRoom(roomId, notify) {
   const [state, set] = useState(),
     [online, status] = useState(false),
     [error, fail] = useState(""),
-    [token, setToken] = useState();
+    [session, setSession] = useState();
+  const viewRef = useRef(null);
   const ref = useRef({}),
     key = "sync:" + roomId;
   useEffect(() => {
@@ -44,7 +46,7 @@ export function useRoom(roomId, notify) {
         timer = setTimeout(connect, 1000);
         return;
       }
-      setToken(token);
+      setSession({ token, creating: sessionStorage.getItem("creatingRoom") === roomId });
       const socket = new WebSocket(
         (location.protocol === "https:" ? "wss://" : "ws://") +
           location.host +
@@ -56,12 +58,17 @@ export function useRoom(roomId, notify) {
       socket.onmessage = (e) => {
         if (done) return;
         const data = JSON.parse(e.data);
+        if (data.view) {
+          if (current.state?.owner === data.owner && current.state.epoch === data.view.epoch)
+            viewRef.current?.(data.view);
+          return;
+        }
         if (data.emoji) return notify(data.by + "  " + data.emoji);
         clearTimeout(handshake);
+        if (!hasSnapshot) sessionStorage.removeItem("creatingRoom");
         hasSnapshot = true;
         attempts = 0;
         const last = current.state;
-        current.ack = data.revision;
         // HTTP can deliver the final output before an older socket snapshot.
         if (last && last.version > data.version) {
           data.output = last.output;
@@ -77,20 +84,7 @@ export function useRoom(roomId, notify) {
             data.people.find((p) => p.id === data.owner)?.name +
               " took editing control.",
           );
-        if (
-          !data.rejected &&
-          last?.self === data.self &&
-          last.epoch === data.epoch &&
-          last.revision > data.revision &&
-          data.owner === data.self
-        ) {
-          Object.assign(data, {
-            revision: last.revision,
-            code: last.code,
-            language: last.language,
-          });
-        }
-        current.state = data;
+        applySnapshot(current, data, send);
         set(data);
         status(true);
       };
@@ -98,7 +92,7 @@ export function useRoom(roomId, notify) {
         clearTimeout(handshake);
         if (done) return;
         status(false);
-        current.state = null;
+        disconnect(current);
         if (e.code === 4001) {
           if (current.leaving) return;
           sessionStorage.removeItem(key);
@@ -121,7 +115,7 @@ export function useRoom(roomId, notify) {
   }, [key, notify, roomId]);
   function send(type, fields = {}) {
     const { ws, state, leaving } = ref.current;
-    if (ws?.readyState === 1 && state && !leaving)
+    if (ws?.readyState === 1 && state && (!leaving || type === "edit"))
       ws.send(
         JSON.stringify({
           type,
@@ -141,26 +135,14 @@ export function useRoom(roomId, notify) {
       set({ ...s });
       return;
     }
-    send("edit", { code, language });
-    c.state = { ...s, code, language, revision: s.revision + 1 };
+    queueEdit(c, code, language, send);
     set(c.state);
   }
   async function run(onSync) {
     const c = ref.current;
     const target = c.state;
     if (!target?.code.trim()) return;
-    const deadline = Date.now() + 4500;
-    if (c.ack !== target.revision) onSync(true);
-    while (c.state && c.state.epoch === target.epoch &&
-      c.ack < target.revision && Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 25));
-    }
-    if (c.state?.epoch !== target.epoch || c.ack !== target.revision ||
-        c.state.revision !== target.revision || c.state.code !== target.code ||
-        c.state.language !== target.language) {
-      throw new Error("Code is still syncing. Please try again.");
-    }
-    onSync(false);
+    await waitForSync(c, target, onSync);
     const { output, version } = await post("run", {
       token: c.token, epoch: target.epoch, revision: target.revision,
     });
@@ -171,18 +153,17 @@ export function useRoom(roomId, notify) {
   }
   async function leave() {
     if (ref.current.leaving) return;
-    ref.current.leaving = true;
+    const room = ref.current;
     try {
-      await post("rooms/leave", { token: ref.current.token });
+      await leaveAfterSync(room, () => post("rooms/leave", { token: room.token }));
     } catch (error) {
-      ref.current.leaving = false;
       notify(error.message);
-      return;
+      return false;
     }
     sessionStorage.removeItem(key);
     sessionStorage.removeItem("roomName");
     sessionStorage.removeItem("username");
     location.replace("/");
   }
-  return { state, error, online, edit, run, leave, send, token };
+  return { viewRef, state, error, online, edit, run, leave, send, ...session };
 }
