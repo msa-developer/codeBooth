@@ -265,9 +265,11 @@ integration("only the current revision runs and late results cannot replace newe
     type: "edit", epoch: 0, revision: 0, code: "42", language: "javascript",
   });
   const unused = t.mock.fn();
-  for (const stale of [{ epoch: 1 }, { revision: 0 }, { revision: undefined }]) {
+  for (const stale of [{ epoch: 1 }, { revision: 0 }, { revision: undefined }, { epoch: undefined }]) {
     assert.equal((await runRoom({ ...request, ...stale }, unused)).status, 409);
   }
+  const legacy = await runRoom({ token: first.token }, async ({ code }) => code);
+  assert.equal(legacy.output, "42");
   const started = Promise.withResolvers();
   const finish = Promise.withResolvers();
   const old = runRoom(request, () => {

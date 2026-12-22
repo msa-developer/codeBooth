@@ -225,10 +225,13 @@ export async function applyMessage(token, connectionId, message) {
   }, { connectionId });
 }
 
-export async function runRoom({ token, epoch, revision }, execute) {
+export async function runRoom(request, execute) {
+  const { token, epoch, revision } = request;
+  // Older editor tabs send only a token and run the latest committed code.
+  const legacy = Object.keys(request).length === 1 && "token" in request;
   const run = await withMember(token, async (tx, room, member) => {
     if (!member.online) return { status: 403 };
-    if (epoch !== room.epoch || revision !== room.revision || !room.code.trim()) {
+    if (!room.code.trim() || (!legacy && (epoch !== room.epoch || revision !== room.revision))) {
       return { status: 409, error: "Code is still syncing. Please try again." };
     }
     const time = Date.now();
