@@ -24,9 +24,9 @@ async function attach(token) {
   return { token, connectionId, ...await connectMember(token, connectionId) };
 }
 async function join(input) {
-  const { token } = await joinRoom(input);
+  const { token, created } = await joinRoom(input);
   assert.ok(token);
-  return attach(token);
+  return { ...await attach(token), created };
 }
 
 integration("room members share authoritative edits, ownership, execution and presentation", async (t) => {
@@ -35,6 +35,8 @@ integration("room members share authoritative edits, ownership, execution and pr
   t.after(() => leaveRoom(first.token));
   const second = await join(input);
   t.after(() => leaveRoom(second.token));
+  assert.equal(first.created, true);
+  assert.equal(second.created, false);
   const third = await join(input);
   t.after(() => leaveRoom(third.token));
   const separate = await join(room());
@@ -85,7 +87,7 @@ integration("reconnect, final leave, and expiry isolate recreated rooms from old
     type: "edit", epoch: 0, revision: 0, code: "saved", language: "javascript",
   });
   await disconnectMember(first.token, first.connectionId);
-  assert.equal((await joinRoom({ ...input, token: first.token })).token, first.token);
+  assert.deepEqual(await joinRoom({ ...input, token: first.token }), { token: first.token, created: false });
   const reconnected = await attach(first.token);
   assert.equal(reconnected.memberId, first.memberId);
   assert.equal((await roomSnapshot(reconnected)).code, "saved");

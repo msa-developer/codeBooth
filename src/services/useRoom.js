@@ -20,7 +20,7 @@ export function useRoom(roomId, notify) {
   const [state, set] = useState(),
     [online, status] = useState(false),
     [error, fail] = useState(""),
-    [token, setToken] = useState();
+    [session, setSession] = useState();
   const ref = useRef({}),
     key = "sync:" + roomId;
   useEffect(() => {
@@ -44,7 +44,7 @@ export function useRoom(roomId, notify) {
         timer = setTimeout(connect, 1000);
         return;
       }
-      setToken(token);
+      setSession({ token, creating: sessionStorage.getItem("creatingRoom") === roomId });
       const socket = new WebSocket(
         (location.protocol === "https:" ? "wss://" : "ws://") +
           location.host +
@@ -58,6 +58,7 @@ export function useRoom(roomId, notify) {
         const data = JSON.parse(e.data);
         if (data.emoji) return notify(data.by + "  " + data.emoji);
         clearTimeout(handshake);
+        if (!hasSnapshot) sessionStorage.removeItem("creatingRoom");
         hasSnapshot = true;
         attempts = 0;
         const last = current.state;
@@ -184,5 +185,5 @@ export function useRoom(roomId, notify) {
     sessionStorage.removeItem("username");
     location.replace("/");
   }
-  return { state, error, online, edit, run, leave, send, token };
+  return { state, error, online, edit, run, leave, send, ...session };
 }

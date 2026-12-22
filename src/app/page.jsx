@@ -32,7 +32,7 @@ import { ScrollTrigger } from "gsap/dist/ScrollTrigger";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
-import { classifyRoom } from "../services/roomStatus";
+import { classifyRoom, roomLoadingMessage } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
 import { post } from "../services/useRoom";
 import { SyncMark } from "../components/icons";
@@ -746,11 +746,11 @@ const HomePage = () => {
           form.elements.username.value !== user
         )
           return;
+        setRoomInfo(info);
         if (
           info.error ||
           classifyRoom({ roomId: NewId, roomName, serverRoom: info }) === "nameMismatch"
         ) {
-          setRoomInfo(info);
           return;
         }
       }
@@ -758,11 +758,12 @@ const HomePage = () => {
       const key = "sync:" + room.roomId;
       const savedToken = sessionStorage.getItem(key);
       try {
-        const { token } = await post("rooms/join", { ...room, token: savedToken }).catch((error) => {
+        const { token, created } = await post("rooms/join", { ...room, token: savedToken }).catch((error) => {
           if (error.status !== 401 || !savedToken) throw error;
           return post("rooms/join", room);
         });
         sessionStorage.setItem(key, token);
+        sessionStorage.setItem("creatingRoom", created ? room.roomId : "");
       } catch (error) {
         toast.error(error.message);
         return;
@@ -976,7 +977,9 @@ const HomePage = () => {
                     className="mt-2 text-center text-sm leading-5 text-secondary-foreground empty:sr-only"
                   >
                     {isOpeningRoom
-                      ? "Opening room…"
+                      ? roomInfo && !roomInfo.error
+                        ? roomLoadingMessage(action === "create")
+                        : "Checking room…"
                       : action === "join"
                         ? "Room found. Ready to join."
                         : action === "create"

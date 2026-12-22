@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyRoom } from "./roomStatus.js";
+import { classifyRoom, roomLoadingMessage } from "./roomStatus.js";
 
 const c = (roomId, roomName, serverRoom) =>
   classifyRoom({ roomId, roomName, serverRoom });
@@ -43,4 +43,9 @@ test("a failed room lookup is distinct from an available room ID", () => {
   assert.equal(classifyRoom({
     roomId: "room", roomName: "Test", serverRoom: { error: "Unavailable" },
   }), "unavailable");
+});
+
+test("loading status distinguishes creating from joining", () => {
+  assert.equal(roomLoadingMessage(true), "Creating a room…");
+  assert.equal(roomLoadingMessage(false), "Connecting to room…");
 });

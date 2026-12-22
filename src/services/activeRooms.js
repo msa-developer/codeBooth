@@ -56,20 +56,21 @@ export async function joinRoom({ roomId, roomName, username, token }) {
         .where(and(roomMembersOf(room.id), active, eq(roomMembers.token, token),
           eq(roomMembers.name, username)));
       if (!member) return { status: 401 };
-      return room.name === roomName ? member : { status: 409 };
+      return room.name === roomName ? { ...member, created: false } : { status: 409 };
     }
 
     if (room) room = await prune(tx, room);
     if (room && room.name !== roomName) return { status: 409 };
     const id = randomUUID();
-    if (!room) {
+    const created = !room;
+    if (created) {
       [room] = await tx.insert(rooms).values({ publicId: roomId, name: roomName, owner: id }).returning();
     }
     const [member] = await tx.insert(roomMembers)
       .values({ id, roomId: room.id, name: username, expiresAt: grace })
       .returning({ token: roomMembers.token });
     await update(tx, room);
-    return member;
+    return { ...member, created };
   });
 }
 

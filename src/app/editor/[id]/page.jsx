@@ -32,6 +32,7 @@ import dynamic from "next/dynamic";
 import { SyncMark } from "@/components/icons";
 import CodingArea, { LANGUAGES } from "@/components/CodingArea";
 import { ParticipantsSidebar, ParticipantsSheet } from "@/components/ParticipantsSidebar";
+import { roomLoadingMessage } from "@/services/roomStatus";
 import { useRoom } from "@/services/useRoom";
 const roomViewport = "(min-width: 50.0625rem)";
 const frame =
@@ -59,6 +60,7 @@ export default function Workspace() {
     leave,
     send,
     token,
+    creating,
   } = useRoom(id, notify);
   const [chat, show] = useState(false),
     [mobile, view] = useState("code"),
@@ -142,8 +144,8 @@ export default function Workspace() {
               )}
             </div>
             <div role="status">
-              <h1 className="text-xl font-semibold tracking-step">
-                {error ? "Couldn’t connect" : "Connecting to room…"}
+              <h1 className="min-h-lh text-xl font-semibold tracking-step">
+                {error ? "Couldn’t connect" : token && roomLoadingMessage(creating)}
               </h1>
               {error && (
                 <p className="mt-2 text-pretty text-sm text-muted-foreground">{error}</p>
