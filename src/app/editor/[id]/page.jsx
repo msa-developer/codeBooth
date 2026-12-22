@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -63,7 +63,7 @@ export default function Workspace() {
     creating,
   } = useRoom(id, notify);
   const [chat, show] = useState(false),
-    [mobile, view] = useState("code"),
+    [closingChat, setClosingChat] = useState(false),
     [unread, count] = useState(0),
     [emoji, pick] = useState(false),
     [height, resize] = useState(155);
@@ -75,6 +75,17 @@ export default function Workspace() {
   const [copiedId, setCopiedId] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [runPending, setRunPending] = useState(false);
+  const chatToggle = useRef(null);
+  const chatClose = useRef(null);
+
+  useEffect(() => {
+    if (chat) chatClose.current?.focus({ preventScroll: true });
+    if (!closingChat) return;
+    // Keep Stream visible for the fade, but resume unread counts immediately.
+    const timer = setTimeout(() => setClosingChat(false), 150);
+    return () => clearTimeout(timer);
+  }, [chat, closingChat]);
+
   const participantsToggle = useRef(null);
   const copyTimer = useRef(null);
   const copyIcons = useRef(null);
@@ -185,18 +196,12 @@ export default function Workspace() {
     }
   }
   function toggleChat() {
-    if (matchMedia(roomViewport).matches) {
-      show(!chat);
-    } else {
-      view(mobile === "chat" ? "code" : "chat");
-      show(mobile !== "chat");
-    }
+    if (chat) chatToggle.current?.focus({ preventScroll: true });
+    setClosingChat(chat && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    show(!chat);
   }
   function changeParticipants(nextOpen) {
-    if (nextOpen) {
-      view("code");
-      show(false);
-    }
+    if (nextOpen && chat) toggleChat();
     setParticipantsOpen(nextOpen);
   }
   function restoreParticipantsFocus(event) {
@@ -245,7 +250,7 @@ export default function Workspace() {
           <span className="hidden room:inline">Leave room</span>
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <ParticipantsSidebar
           {...roster}
           collapsed={collapsed}
@@ -253,12 +258,7 @@ export default function Workspace() {
           toggleRef={participantsToggle}
           tilesRef={setDesktopTiles}
         />
-        <main
-          className={cn(
-            "min-w-0 flex-1 flex-col room:flex",
-            mobile === "code" ? "flex" : "hidden",
-          )}
-        >
+        <main inert={chat && !desktop} className="flex min-w-0 flex-1 flex-col">
           <div className={bar}>
             <NativeSelect
               className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
@@ -347,26 +347,61 @@ export default function Workspace() {
           </Card>
         </main>
         <aside
+          id="editor-chat"
+          aria-label="Chat"
+          inert={!chat}
           className={cn(
-            "w-full shrink-0 flex-col overflow-auto bg-background room:w-chat room:border-l",
-            mobile === "chat" ? "flex" : "hidden",
-            chat ? "room:flex" : "room:hidden",
+            "absolute inset-y-0 right-0 z-10 w-full shrink-0 overflow-clip room:static room:z-auto",
+            "motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:max-room:transition-[translate] motion-safe:room:transition-[width] motion-safe:room:duration-250",
+            chat
+              ? "room:w-chat motion-safe:max-room:duration-250"
+              : "max-room:translate-x-full room:w-0 motion-safe:max-room:duration-180",
           )}
         >
-          <div className={bar}>
-            Chat
-            <Button
-              variant="workspace"
-              title="Close chat"
-              onClick={toggleChat}
-            >
-              <X />
-            </Button>
-          </div>
-          <div
-            id="messages"
-            className={String.raw`relative flex min-h-0 flex-1 [&>p]:m-3 [&_.str-chat]:w-full [&_.str-chat]:min-w-0 [&_.str-chat\_\_thread]:absolute [&_.str-chat\_\_thread]:inset-0 [&_.str-chat\_\_thread]:z-4`}
-          />
+          <Card className="h-full w-full gap-0 rounded-none bg-background py-0 ring-0 [--card-spacing:0px] room:w-chat room:border-l">
+            <CardHeader className="flex h-13.5 shrink-0 items-center gap-2 rounded-none border-b px-3">
+              <CardTitle role="heading" aria-level={2} className="text-sm font-semibold">
+                Chat
+              </CardTitle>
+              <Button
+                ref={chatClose}
+                variant="ghost"
+                size="icon-lg"
+                aria-label="Close chat"
+                title="Close chat"
+                onClick={toggleChat}
+                className="ml-auto text-muted-foreground"
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </CardHeader>
+            <CardContent
+              id="messages"
+              className={cn(
+                "relative flex min-h-0 flex-1 px-0 motion-safe:transition-opacity motion-safe:duration-150 [&>p]:m-3 [&>p]:text-muted-foreground",
+                !chat && "opacity-0",
+                String.raw`
+                  [&_.str-chat]:w-full
+                  [&_.str-chat]:min-w-0
+                  [&_.str-chat\_\_thread]:absolute
+                  [&_.str-chat\_\_thread]:inset-0
+                  [&_.str-chat\_\_thread]:z-4
+                  [&_.str-chat]:[--str-chat\_\_background-core-app:var(--background)]!
+                  [&_.str-chat]:[--str-chat\_\_chat-bg-incoming:var(--secondary)]!
+                  [&_.str-chat]:[--str-chat\_\_chat-bg-outgoing:color-mix(in_srgb,var(--link)_22%,var(--background))]!
+                  [&_.str-chat]:[--str-chat\_\_border-core-default:var(--border)]!
+                  [&_.str-chat\_\_message-bubble]:rounded-xl!
+                  [&_.str-chat\_\_message-bubble]:text-foreground!
+                  [&_.str-chat\_\_message-text]:text-sm!
+                  [&_.str-chat\_\_message-composer-container]:bg-background!
+                  [&_.str-chat\_\_message-composer-container]:p-3!
+                  [&_.str-chat\_\_message-composer-compose-area]:rounded-xl!
+                  [&_.str-chat\_\_message-composer-compose-area]:bg-card!
+                  [&_.str-chat\_\_message-composer-compose-area:focus-within]:border-link!
+                `,
+              )}
+            />
+          </Card>
         </aside>
       </div>
       <footer
@@ -427,7 +462,9 @@ export default function Workspace() {
           variant="workspace"
           title="Chat"
           aria-label="Chat"
-          aria-pressed={chat}
+          ref={chatToggle}
+          aria-expanded={chat}
+          aria-controls="editor-chat"
           onClick={toggleChat}
         >
           <MessageSquare />
@@ -437,7 +474,7 @@ export default function Workspace() {
       </footer>
       <Communication
         key={s.self}
-        {...{ token, send, chat, count, notify, s }}
+        {...{ token, send, chat, closingChat, count, notify, s }}
         tilesTarget={desktop ? desktopTiles : mobileTiles}
       />
     </div>
