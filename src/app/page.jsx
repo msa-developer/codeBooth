@@ -485,15 +485,49 @@ function WorkflowPreview({ children }) {
 }
 
 function Workflow() {
+  const [activeStep, setActiveStep] = useState(steps[0][0]);
+  const section = useRef(null);
+  const { contextSafe } = useGSAP({ scope: section });
+
+  const selectStep = contextSafe((nextStep) => {
+    const descriptions = gsap.utils.toArray("[data-step-description]");
+
+    if (matchMedia(motionQuery).matches) {
+      for (const description of descriptions) {
+        const step = description.dataset.stepDescription;
+        if (step !== activeStep && step !== nextStep) continue;
+
+        const opening = step === nextStep;
+        gsap.fromTo(description, {
+          height: description.getBoundingClientRect().height,
+          opacity: getComputedStyle(description).opacity,
+        }, {
+          height: opening ? description.firstElementChild.offsetHeight : 0,
+          opacity: opening ? 1 : 0,
+          duration: 0.24,
+          ease: "power2.out",
+          overwrite: true,
+          clearProps: "height,opacity",
+        });
+      }
+    } else {
+      gsap.set(descriptions, { overwrite: true, clearProps: "height,opacity" });
+    }
+
+    setActiveStep(nextStep);
+  });
+
   return (
     <section
+      ref={section}
       id="how-it-works"
       aria-labelledby="workflow-heading"
       tabIndex={-1}
       className={cn(band, "md:scroll-mt-15")}
     >
       <Tabs
-        defaultValue={steps[0][0]}
+        value={activeStep}
+        onValueChange={selectStep}
         orientation="vertical"
         className="mx-auto grid w-full max-w-110 items-start gap-5 md:max-w-none md:grid-cols-[clamp(14rem,32%,24rem)_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr] md:gap-8 xl:gap-x-12"
       >
@@ -530,8 +564,14 @@ function Workflow() {
               </span>
               <span>
                 {title}
-                <span aria-hidden="true" className="mt-1 hidden min-h-10 text-sm leading-5 font-normal tracking-normal text-secondary-foreground group-data-active/step:block md:max-xl:min-h-15">
-                  {description}
+                <span
+                  aria-hidden="true"
+                  data-step-description={name}
+                  className="block h-0 overflow-hidden opacity-0 group-data-active/step:h-auto group-data-active/step:opacity-100"
+                >
+                  <span className="block min-h-11 pt-1 text-sm leading-5 font-normal tracking-normal text-secondary-foreground md:max-xl:min-h-16">
+                    {description}
+                  </span>
                 </span>
               </span>
             </TabsTrigger>
