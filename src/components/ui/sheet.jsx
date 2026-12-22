@@ -42,11 +42,12 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   overlayRef,
+  overlayClassName,
   ...props
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay ref={overlayRef} />
+      <SheetOverlay ref={overlayRef} className={overlayClassName} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         data-side={side}

@@ -50,7 +50,30 @@
   --tracking-feature: -0.03em;
   --color-connected: #17ae73;
   --color-call-exit: #dc4545;
+  --animate-participants-slide-in: participants-slide-in 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-participants-slide-out: participants-slide-out 180ms ease-in both;
+  --animate-participants-fade-in: participants-fade-in 250ms ease-out both;
+  --animate-participants-fade-out: participants-fade-out 180ms ease-in both;
 
+  @keyframes participants-slide-in {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+
+  @keyframes participants-slide-out {
+    from { transform: translateX(0); }
+    to { transform: translateX(-100%); }
+  }
+
+  @keyframes participants-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes participants-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
 }
 
 @theme inline {

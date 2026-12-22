@@ -83,6 +83,10 @@ export function openCollaboration(ws) {
       ws.close(snapshot?.replaced ? 4002 : 4001);
       return;
     }
+    if (snapshot.reconnecting) {
+      ws.close(4003);
+      return;
+    }
     send(rejected ? { ...snapshot, rejected } : snapshot);
     clearTimeout(typingTimer);
     if (snapshot.typing) {
@@ -90,7 +94,35 @@ export function openCollaboration(ws) {
     }
   }
 
+  function queueRefresh() {
+    if (queuedRefresh) return;
+    queuedRefresh = true;
+    enqueue(async () => {
+      queuedRefresh = false;
+      await refresh();
+    });
+  }
+
   let pong = true;
+  let renewing = false;
+  async function beat() {
+    if (ws.readyState !== 1) return;
+    if (!pong) return ws.terminate();
+    pong = false;
+    ws.ping();
+    if (renewing) return;
+    renewing = true;
+    try {
+      await renewMember(token, connectionId);
+      queueRefresh();
+    } catch (error) {
+      console.error("Collaboration heartbeat failed", error.code || error.name);
+      abort();
+    } finally {
+      renewing = false;
+    }
+  }
+
   ws.on("error", () => ws.terminate());
   ws.on("pong", () => { pong = true; });
   ws.once("close", () => {
@@ -98,7 +130,8 @@ export function openCollaboration(ws) {
     clearTimeout(typingTimer);
     clearInterval(heartbeat);
     subscription?.stop();
-    // Wait for an in-flight handshake or renewal before clearing the lease.
+    // Wait for an in-flight handshake before clearing the lease.
+    // If renewal races with disconnect, its connection ID must still match.
     void queue.then(() => token && disconnectMember(token, connectionId)).catch(() => {});
   });
   ws.on("message", (raw) => {
@@ -111,34 +144,15 @@ export function openCollaboration(ws) {
         session = await connectMember(token, connectionId);
         if (!session) return ws.close(4001);
         if (ws.readyState !== 1) return;
+        heartbeat = setInterval(beat, 10000);
         subscription = subscribe(session.roomId, (event) => {
           if (event.emoji) {
             enqueue(() => send({ emoji: event.emoji, by: event.by }));
-          } else if (!queuedRefresh) {
-            queuedRefresh = true;
-            enqueue(async () => {
-              queuedRefresh = false;
-              await refresh();
-            });
-          }
+          } else queueRefresh();
         }, abort);
         // Subscribe before reading state so writes during the handshake are visible.
         await subscription.ready;
         await refresh();
-        if (ws.readyState !== 1) return;
-        heartbeat = setInterval(() => {
-          if (!pong) return ws.terminate();
-          pong = false;
-          ws.ping();
-          enqueue(async () => {
-            if (await renewMember(token, connectionId)) await refresh();
-            else {
-              // Check whether another tab has replaced this connection.
-              await refresh();
-              if (ws.readyState === 1) ws.close(4001);
-            }
-          });
-        }, 10000);
         return;
       }
       let message;
@@ -149,7 +163,7 @@ export function openCollaboration(ws) {
       }
       if (!message || typeof message !== "object") return;
       const applied = await applyMessage(token, connectionId, message);
-      if (applied !== true) await refresh(applied === false);
+      if (applied !== true) await refresh(true);
     });
   });
 }

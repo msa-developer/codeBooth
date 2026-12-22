@@ -16,6 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Sheet,
   SheetClose,
@@ -28,11 +29,12 @@ import { cn } from "@/lib/utils";
 import { gsap, motionQuery, useGSAP, useMotion } from "@/lib/motion";
 import { ScrollToPlugin } from "gsap/dist/ScrollToPlugin";
 import { ScrollTrigger } from "gsap/dist/ScrollTrigger";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
+import { post } from "../services/useRoom";
 import { SyncMark } from "../components/icons";
 
 gsap.registerPlugin(ScrollToPlugin, ScrollTrigger);
@@ -626,10 +628,16 @@ const HomePage = () => {
   const [user, setUser] = useState("");
   const [roomName, setRoomName] = useState("");
   const nav = useRouter();
+  const [isOpeningRoom, startOpeningRoom] = useTransition();
+  const submitLocked = useRef(false);
   const [roomInfo, setRoomInfo] = useState(null); // null = unknown/checking
   const [activeSection, setActiveSection] = useState(null);
   const landing = useRef(null);
   const { contextSafe } = useGSAP({ scope: landing });
+
+  useEffect(() => {
+    if (!isOpeningRoom) submitLocked.current = false;
+  }, [isOpeningRoom]);
 
   useGSAP(() => {
     // The trigger must be past its start when an anchor lands at its scroll offset.
@@ -707,8 +715,9 @@ const HomePage = () => {
     changeRoomId(newRoomId());
   };
 
-  const JoinNow = async (event) => {
+  const JoinNow = (event) => {
     event.preventDefault();
+    if (submitLocked.current) return;
     if (!user.trim()) {
       toast.error("Enter your name so teammates can see you.", {
         duration: 2000,
@@ -724,33 +733,47 @@ const HomePage = () => {
       );
       return;
     }
-    // Enter can beat the debounced lookup. Check before navigating in that case.
-    if (!roomInfo || roomInfo.error) {
-      const form = event.currentTarget;
-      const info = await lookup(NewId.trim());
-      if (
-        !form.isConnected ||
-        form.elements["room-id"].value !== NewId ||
-        form.elements["room-name"].value !== roomName ||
-        form.elements.username.value !== user
-      )
-        return;
-      if (info.error) {
-        setRoomInfo(info);
+    const form = event.currentTarget;
+    submitLocked.current = true;
+    startOpeningRoom(async () => {
+      // Enter can beat the debounced lookup. Check before navigating in that case.
+      if (!roomInfo || roomInfo.error) {
+        const info = await lookup(NewId.trim());
+        if (
+          !form.isConnected ||
+          form.elements["room-id"].value !== NewId ||
+          form.elements["room-name"].value !== roomName ||
+          form.elements.username.value !== user
+        )
+          return;
+        if (
+          info.error ||
+          classifyRoom({ roomId: NewId, roomName, serverRoom: info }) === "nameMismatch"
+        ) {
+          setRoomInfo(info);
+          return;
+        }
+      }
+      const room = { roomId: NewId.trim(), roomName: roomName.trim(), username: user.trim() };
+      const key = "sync:" + room.roomId;
+      const savedToken = sessionStorage.getItem(key);
+      try {
+        const { token } = await post("rooms/join", { ...room, token: savedToken }).catch((error) => {
+          if (error.status !== 401 || !savedToken) throw error;
+          return post("rooms/join", room);
+        });
+        sessionStorage.setItem(key, token);
+      } catch (error) {
+        toast.error(error.message);
         return;
       }
-      if (
-        info &&
-        classifyRoom({ roomId: NewId, roomName, serverRoom: info }) ===
-          "nameMismatch"
-      ) {
-        setRoomInfo(info);
-        return;
-      }
-    }
-    sessionStorage.setItem("username", user.trim());
-    sessionStorage.setItem("roomName", roomName.trim());
-    nav.push(`/editor/${encodeURIComponent(NewId.trim())}`);
+      sessionStorage.setItem("username", room.username);
+      sessionStorage.setItem("roomName", room.roomName);
+      // Re-enter the transition so it tracks navigation after an awaited lookup.
+      startOpeningRoom(() => {
+        nav.push(`/editor/${encodeURIComponent(room.roomId)}`);
+      });
+    });
   };
 
   const ready =
@@ -940,23 +963,25 @@ const HomePage = () => {
                       "w-full gap-2 disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100",
                     )}
                     type="submit"
-                    disabled={!ready}
+                    disabled={!ready || isOpeningRoom}
+                    aria-busy={isOpeningRoom}
                   >
                     {action === "unavailable" ? "Retry room lookup" : action === "create" ? "Create room" : "Join room"}
-                    <ArrowRight
-                      aria-hidden="true"
-                      data-arrow="right"
-                    />
+                    {isOpeningRoom ? <Spinner /> : (
+                      <ArrowRight aria-hidden="true" data-arrow="right" />
+                    )}
                   </Button>
                   <p
                     role="status"
                     className="mt-2 text-center text-sm leading-5 text-secondary-foreground empty:sr-only"
                   >
-                    {action === "join"
-                      ? "Room found. Ready to join."
-                      : action === "create"
-                        ? "Your room will open when you continue."
-                        : roomInfo?.error || ""}
+                    {isOpeningRoom
+                      ? "Opening room…"
+                      : action === "join"
+                        ? "Room found. Ready to join."
+                        : action === "create"
+                          ? "Your room will open when you continue."
+                          : roomInfo?.error || ""}
                   </p>
                 </div>
               </form>

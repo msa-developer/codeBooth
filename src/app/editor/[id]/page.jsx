@@ -3,18 +3,19 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardFooter } from "@/components/ui/card";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { gsap, useMotion } from "@/lib/motion";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  ArrowLeft,
   Users,
   Check,
   Copy,
@@ -30,7 +31,9 @@ import {
 import dynamic from "next/dynamic";
 import { SyncMark } from "@/components/icons";
 import CodingArea, { LANGUAGES } from "@/components/CodingArea";
-import { useRoom, post } from "@/services/useRoom";
+import { ParticipantsSidebar, ParticipantsSheet } from "@/components/ParticipantsSidebar";
+import { useRoom } from "@/services/useRoom";
+const roomViewport = "(min-width: 50.0625rem)";
 const frame =
   "flex h-dvh flex-col overflow-hidden bg-card text-sm leading-normal text-foreground";
 const bar =
@@ -52,17 +55,25 @@ export default function Workspace() {
     error,
     online,
     edit,
+    run: runCode,
     leave,
     send,
     token,
   } = useRoom(id, notify);
-  const [people, toggle] = useState(true),
-    [chat, show] = useState(false),
+  const [chat, show] = useState(false),
     [mobile, view] = useState("code"),
     [unread, count] = useState(0),
     [emoji, pick] = useState(false),
     [height, resize] = useState(155);
+  const [collapsed, setCollapsed] = useState(false);
+  const [participantsOpen, setParticipantsOpen] = useState(false);
+  const [desktop, setDesktop] = useState(false);
+  const [desktopTiles, setDesktopTiles] = useState(null);
+  const [mobileTiles, setMobileTiles] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [syncing, setSyncing] = useState(false);
+  const [runPending, setRunPending] = useState(false);
+  const participantsToggle = useRef(null);
   const copyTimer = useRef(null);
   const copyIcons = useRef(null);
   const reactions = useRef(null);
@@ -87,6 +98,17 @@ export default function Workspace() {
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
+  useEffect(() => {
+    const viewport = matchMedia(roomViewport);
+    function updateViewport({ matches }) {
+      setDesktop(matches);
+      if (matches) setParticipantsOpen(false);
+    }
+    updateViewport(viewport);
+    viewport.addEventListener("change", updateViewport);
+    return () => viewport.removeEventListener("change", updateViewport);
+  }, []);
+
   async function copyRoomId() {
     try {
       await navigator.clipboard.writeText(id);
@@ -101,30 +123,87 @@ export default function Workspace() {
 
   if (error || !s)
     return (
-      <div className={cn(frame, "items-center justify-center gap-4.5")}>
-        <span role="status">{error || "Connecting to room…"}</span>
-        {error && (
-          <Button variant="ghost" onClick={() => location.reload()}>
-            Try again
-          </Button>
-        )}
-        <Link href="/">Return home</Link>
-      </div>
+      <main className="relative isolate grid min-h-dvh place-items-center bg-background px-4 py-8 text-foreground">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-preview-glow bg-size-[min(100%,44rem)_28rem] bg-center bg-no-repeat opacity-50"
+        />
+        <Card className="w-full max-w-sm gap-0 rounded-card py-0 ring-border">
+          <div className="flex flex-col items-center gap-5 px-5 pt-8 pb-7 text-center sm:px-8">
+            <div aria-hidden="true" className="relative grid size-18 place-items-center">
+              <div className="grid size-12 place-items-center rounded-card border border-stage-border bg-stage">
+                <SyncMark className="size-6" />
+              </div>
+              <span className="absolute inset-0 rounded-full border border-stage-border" />
+              {!error && (
+                <span className="absolute inset-0 [--animate-spin:spin_2.4s_linear_infinite] motion-safe:animate-spin">
+                  <span className="absolute top-0 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-link" />
+                </span>
+              )}
+            </div>
+            <div role="status">
+              <h1 className="text-xl font-semibold tracking-step">
+                {error ? "Couldn’t connect" : "Connecting to room…"}
+              </h1>
+              {error && (
+                <p className="mt-2 text-pretty text-sm text-muted-foreground">{error}</p>
+              )}
+            </div>
+          </div>
+          <CardFooter className="flex-wrap justify-center gap-2 bg-background/40 px-4 py-4">
+            {error && (
+              <Button className="h-11 rounded-full px-4" onClick={() => location.reload()}>
+                Try again
+              </Button>
+            )}
+            <Button asChild variant="outline" className="h-11 rounded-full px-4">
+              <Link href="/">
+                <ArrowLeft aria-hidden="true" />
+                Return home
+              </Link>
+            </Button>
+          </CardFooter>
+        </Card>
+      </main>
     );
   const mine = s.owner === s.self,
     me = s.people.find((p) => p.id === s.self),
     owner = s.people.find((p) => p.id === s.owner);
-  const run = () => {
-    if (online && !s.running && s.code.trim())
-      post("run", { token }).catch((e) => notify(e.message));
-  };
-  function panel(name) {
-    if (matchMedia("(max-width: 800px)").matches) {
-      view(mobile === name ? "code" : name);
-      show(name === "chat" && mobile !== name);
-    } else if (name === "chat") show(!chat);
-    else toggle(!people);
+  const running = runPending || s.running;
+  async function run() {
+    if (!online || running) return;
+    setRunPending(true);
+    try {
+      await runCode(setSyncing);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setSyncing(false);
+      setRunPending(false);
+    }
   }
+  function toggleChat() {
+    if (matchMedia(roomViewport).matches) {
+      show(!chat);
+    } else {
+      view(mobile === "chat" ? "code" : "chat");
+      show(mobile !== "chat");
+    }
+  }
+  function changeParticipants(nextOpen) {
+    if (nextOpen) {
+      view("code");
+      show(false);
+    }
+    setParticipantsOpen(nextOpen);
+  }
+  function restoreParticipantsFocus(event) {
+    if (matchMedia(roomViewport).matches) {
+      event.preventDefault();
+      participantsToggle.current?.focus({ preventScroll: true });
+    }
+  }
+  const roster = { people: s.people, self: s.self, owner: s.owner };
   return (
     <div className={frame}>
       <header className={cn(chrome, "border-b")}>
@@ -165,48 +244,13 @@ export default function Workspace() {
         </Button>
       </header>
       <div className="flex min-h-0 flex-1">
-        <aside
-          className={cn(
-            "w-full shrink-0 flex-col overflow-auto bg-background room:w-45 room:border-r room-wide:w-56.25",
-            mobile === "people" ? "flex" : "hidden",
-            people ? "room:block" : "room:hidden",
-          )}
-        >
-          <div className={bar}>
-            Participants · {s.people.length}
-            <Button
-              variant="workspace"
-              onClick={() => panel("people")}
-              title="Close participants"
-            >
-              <X />
-            </Button>
-          </div>
-          <div id="tiles" />
-          {s.people.map((p) => (
-            <div
-              className="flex items-center gap-2.5 px-3.5 py-2.25 [&_svg]:size-4.25 [&_svg]:shrink-0 [&_svg]:text-link"
-              key={p.id}
-            >
-              <Avatar className="size-8 shrink-0 border border-stage-border">
-                <AvatarFallback className="bg-stage text-inherit">
-                  {p.name[0].toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <span className="truncate">
-                {p.name}
-                {p.id === s.self ? " (you)" : ""}
-              </span>
-              {!p.online ? (
-                "…"
-              ) : p.hand ? (
-                "✋"
-              ) : p.id === s.owner ? (
-                <CodeXml />
-              ) : null}
-            </div>
-          ))}
-        </aside>
+        <ParticipantsSidebar
+          {...roster}
+          collapsed={collapsed}
+          toggle={() => setCollapsed(!collapsed)}
+          toggleRef={participantsToggle}
+          tilesRef={setDesktopTiles}
+        />
         <main
           className={cn(
             "min-w-0 flex-1 flex-col room:flex",
@@ -229,17 +273,21 @@ export default function Workspace() {
             </NativeSelect>
             <div id="switcher" />
             <Button
-              variant="workspace"
-              className="bg-link text-link-foreground hover:bg-link max-room:px-1.5"
-              disabled={!online || !s.code.trim() || s.running}
+              size="lg"
+              className="w-17 rounded-md px-1.5 aria-busy:opacity-100"
+              aria-label="Run"
+              aria-busy={running}
+              disabled={!online || !s.code.trim() || running}
               onClick={run}
             >
-              {s.running ? (
-                <Spinner />
+              {running ? (
+                <Spinner className="size-4" />
               ) : (
-                <Play aria-hidden="true" />
+                <>
+                  <Play aria-hidden="true" />
+                  Run
+                </>
               )}
-              {s.running ? "Running…" : "Run"}
             </Button>
           </div>
           <section className="relative min-h-0 flex-1 overflow-hidden [&_.monaco-editor_.overflow-guard:focus-within]:outline-2 [&_.monaco-editor_.overflow-guard:focus-within]:-outline-offset-2 [&_.monaco-editor_.overflow-guard:focus-within]:outline-ring">
@@ -291,8 +339,8 @@ export default function Workspace() {
               <Terminal />
               Output
             </b>
-            <pre className="mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap">
-              {s.output || "Run code to see output here."}
+            <pre role="status" className="mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap">
+              {syncing ? "Synchronizing code…" : s.output || "Run code to see output here."}
             </pre>
           </Card>
         </main>
@@ -308,7 +356,7 @@ export default function Workspace() {
             <Button
               variant="workspace"
               title="Close chat"
-              onClick={() => panel("chat")}
+              onClick={toggleChat}
             >
               <X />
             </Button>
@@ -325,15 +373,24 @@ export default function Workspace() {
           "relative min-h-13.5 justify-center border-t room:min-h-16.25 max-room:[&_[data-slot=button]]:w-room-control max-room:[&_[data-slot=button]]:px-0 max-room-wide:[&_[data-slot=button]>span]:hidden",
         )}
       >
-        <Button
-          variant="workspace"
-          title="Participants"
-          aria-label="Participants"
-          onClick={() => panel("people")}
-        >
-          <Users />
-          <span>{s.people.length}</span>
-        </Button>
+        <Sheet open={participantsOpen} onOpenChange={changeParticipants}>
+          <SheetTrigger asChild>
+            <Button
+              variant="workspace"
+              title="Participants"
+              aria-label={`Participants (${s.people.length})`}
+              className="room:hidden"
+            >
+              <Users aria-hidden="true" />
+              <span>{s.people.length}</span>
+            </Button>
+          </SheetTrigger>
+          <ParticipantsSheet
+            {...roster}
+            onCloseAutoFocus={restoreParticipantsFocus}
+            tilesRef={setMobileTiles}
+          />
+        </Sheet>
         <div id="media" className="flex items-center gap-1 room:gap-2.5" />
         <Button
           variant="workspace"
@@ -369,7 +426,7 @@ export default function Workspace() {
           title="Chat"
           aria-label="Chat"
           aria-pressed={chat}
-          onClick={() => panel("chat")}
+          onClick={toggleChat}
         >
           <MessageSquare />
           <span>Chat</span>
@@ -379,6 +436,7 @@ export default function Workspace() {
       <Communication
         key={s.self}
         {...{ token, send, chat, count, notify, s }}
+        tilesTarget={desktop ? desktopTiles : mobileTiles}
       />
     </div>
   );

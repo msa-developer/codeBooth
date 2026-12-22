@@ -110,12 +110,13 @@ export async function connectMember(token, connectionId) {
 }
 
 export async function renewMember(token, connectionId) {
-  return withMember(token, async (tx, _room, member) => {
-    await tx.update(roomMembers).set({
-      connectedUntil: connectionLease, expiresAt: sessionLease,
-    }).where(memberIs(member.id));
-    return true;
-  }, { connectionId });
+  if (!uuid(token) || !uuid(connectionId)) return false;
+  // The current connection can renew throughout the session lease.
+  const [renewed] = await getDb().update(roomMembers)
+    .set({ connectedUntil: connectionLease, expiresAt: sessionLease })
+    .where(and(eq(roomMembers.token, token), eq(roomMembers.connectionId, connectionId), active))
+    .returning({ id: roomMembers.id });
+  return !!renewed;
 }
 
 export async function disconnectMember(token, connectionId) {
@@ -135,10 +136,12 @@ export async function roomSnapshot({ roomId, memberId, connectionId }) {
     const people = await tx.select({
       id: roomMembers.id, name: roomMembers.name, hand: roomMembers.hand,
       online: sql`coalesce(${connected}, false)`, connectionId: roomMembers.connectionId,
+      active: sql`${active}`,
     }).from(roomMembers).where(roomMembersOf(roomId)).orderBy(asc(roomMembers.joinedAt));
     const self = people.find((p) => p.id === memberId);
-    if (!self?.online) return;
-    if (self.connectionId !== connectionId) return { replaced: true };
+    if (!self?.active) return;
+    if (self.connectionId && self.connectionId !== connectionId) return { replaced: true };
+    if (!self.online) return { reconnecting: true };
     const { owner, epoch, revision, version, code, language, presenter } = room;
     const running = !!room.runUntil && room.runUntil > Date.now();
     return {
@@ -222,13 +225,26 @@ export async function applyMessage(token, connectionId, message) {
   }, { connectionId });
 }
 
-export async function runRoom(token, execute) {
+export async function runRoom(request, execute) {
+  const { token, epoch, revision } = request;
+  // Older editor tabs send only a token and run the latest committed code.
+  const legacy = Object.keys(request).length === 1 && "token" in request;
   const run = await withMember(token, async (tx, room, member) => {
     if (!member.online) return { status: 403 };
-    if (room.runUntil > Date.now() || !room.code.trim()) return { status: 409, output: room.output };
+    if (!room.code.trim() || (!legacy && (epoch !== room.epoch || revision !== room.revision))) {
+      return { status: 409, error: "Code is still syncing. Please try again." };
+    }
+    const time = Date.now();
+    if (room.runUntil > time) return { status: 409, error: "Code is already running in this room." };
+    // The room row lock serializes admission across all function instances.
+    const recentRuns = room.recentRuns.filter(run => run.time > time - 60000);
+    if (recentRuns.length >= 10 || recentRuns.filter(run => run.member === member.id).length >= 5) {
+      return { status: 429, error: "Run limit reached. Try again in a minute." };
+    }
+    recentRuns.push({ member: member.id, time });
     const runId = randomUUID();
     await update(tx, room, {
-      runId, runUntil: sql`clock_timestamp() + interval '30 seconds'`, output: "Running for " + member.name,
+      recentRuns, runId, runUntil: sql`clock_timestamp() + interval '30 seconds'`, output: "Running for " + member.name + "…",
     });
     return { roomId: room.id, runId, code: room.code, language: room.language };
   });
@@ -238,12 +254,12 @@ export async function runRoom(token, execute) {
   try {
     output = String(await execute(run)).replaceAll("\0", "").slice(0, 65536);
   } catch {
-    output = "Execution unavailable. Check the runner configuration.";
+    output = "Code execution is currently unavailable.";
   }
   return getDb().transaction(async (tx) => {
     const [room] = await tx.select().from(rooms).where(roomIs(run.roomId)).for("update");
     if (!room || room.runId !== run.runId) return { status: 409 };
     await update(tx, room, { output, runId: null, runUntil: null });
-    return { output };
+    return { output, version: room.version + 1 };
   });
 }

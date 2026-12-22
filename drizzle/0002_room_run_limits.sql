@@ -1,0 +1,1 @@
+ALTER TABLE "rooms" ADD COLUMN "recent_runs" jsonb DEFAULT '[]'::jsonb NOT NULL;

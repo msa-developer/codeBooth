@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "./db.server.js";
-import { roomMembers, syncCleanup } from "./schema.js";
+import { rooms, roomMembers, syncCleanup } from "./schema.js";
 import { release } from "./resources.js";
 import {
   applyMessage, connectMember, disconnectMember, joinRoom, leaveRoom, roomSnapshot,
-  roomStatus, runRoom, sweepRooms,
+  renewMember, roomStatus, runRoom, sweepRooms, withMember,
 } from "./activeRooms.js";
 
 const database = process.env.TEST_DATABASE_URL;
@@ -63,10 +63,10 @@ integration("room members share authoritative edits, ownership, execution and pr
   assert.equal((await roomSnapshot(first)).owner, owner.memberId);
   assert.equal(await applyMessage(first.token, first.connectionId, { ...edit, revision: 1 }), false);
 
-  assert.deepEqual(await runRoom(first.token, async (request) => {
+  assert.deepEqual(await runRoom({ token: first.token, epoch: 1, revision: 1 }, async (request) => {
     assert.equal(request.code, code);
     return "42";
-  }), { output: "42" });
+  }), { output: "42", version: (await roomSnapshot(second)).version });
   assert.equal((await roomSnapshot(second)).output, "42");
 
   assert.equal(await applyMessage(first.token, first.connectionId, { type: "share" }), true);
@@ -93,6 +93,9 @@ integration("reconnect, final leave, and expiry isolate recreated rooms from old
   assert.equal((await roomSnapshot(reconnected)).code, "saved");
 
   await leaveRoom(first.token);
+  assert.deepEqual(await getDb().select().from(rooms).where(eq(rooms.id, first.roomId)), []);
+  assert.deepEqual(await getDb().select().from(roomMembers)
+    .where(eq(roomMembers.roomId, first.roomId)), []);
   assert.equal((await roomStatus(input.roomId)).exists, false);
   const fresh = await join(input);
   t.after(() => leaveRoom(fresh.token));
@@ -108,6 +111,60 @@ integration("reconnect, final leave, and expiry isolate recreated rooms from old
     .where(eq(roomMembers.id, fresh.memberId));
   await sweepRooms();
   assert.equal((await roomStatus(input.roomId)).exists, false);
+});
+
+integration("a runner failure is shared and releases the room for another run", async (t) => {
+  const input = room();
+  const first = await join(input);
+  t.after(() => leaveRoom(first.token));
+  const second = await join(input);
+  t.after(() => leaveRoom(second.token));
+  await applyMessage(first.token, first.connectionId, {
+    type: "edit", epoch: 0, revision: 0, code: "print(42)", language: "python",
+  });
+
+  const { execute } = await import("./runner.js");
+  const previousUrl = process.env.SANDBOX_PROJECT_ID;
+  delete process.env.SANDBOX_PROJECT_ID;
+  t.after(() => {
+    if (previousUrl !== undefined) process.env.SANDBOX_PROJECT_ID = previousUrl;
+  });
+  t.mock.method(console, "error", () => {});
+  assert.deepEqual(await runRoom({ token: first.token, epoch: 0, revision: 1 }, execute), {
+    version: (await roomSnapshot(second)).version,
+    output: "Code execution is currently unavailable.",
+  });
+  const snapshot = await roomSnapshot(second);
+  assert.equal(snapshot.output, "Code execution is currently unavailable.");
+  assert.equal(snapshot.running, false);
+  assert.deepEqual(await runRoom({ token: second.token, epoch: 0, revision: 1 }, async () => "42"), { output: "42", version: (await roomSnapshot(second)).version });
+});
+
+integration("heartbeat renews a lapsed connection while the room row is locked", async (t) => {
+  const member = await join(room());
+  t.after(() => leaveRoom(member.token));
+  await getDb().update(roomMembers).set({ connectedUntil: sql`now() - interval '1 second'` })
+    .where(eq(roomMembers.id, member.memberId));
+  assert.deepEqual(await roomSnapshot(member), { reconnecting: true });
+
+  await withMember(member.token, async (tx) => {
+    // A competing renewal should succeed before this transaction releases its room lock.
+    await tx.execute(sql`set local idle_in_transaction_session_timeout = '2s'`);
+    assert.equal(await renewMember(member.token, member.connectionId), true);
+  });
+  assert.equal((await roomSnapshot(member)).self, member.memberId);
+
+  const replacement = await attach(member.token);
+  assert.equal(await renewMember(member.token, member.connectionId), false);
+  assert.deepEqual(await roomSnapshot(member), { replaced: true });
+  await getDb().update(roomMembers).set({
+    connectedUntil: sql`now() - interval '1 second'`,
+  }).where(eq(roomMembers.id, member.memberId));
+  assert.deepEqual(await roomSnapshot(member), { replaced: true });
+  await getDb().update(roomMembers).set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(roomMembers.id, member.memberId));
+  assert.equal(await renewMember(replacement.token, replacement.connectionId), false);
+  assert.equal(await roomSnapshot(replacement), undefined);
 });
 
 integration("a concurrent join and final leave always leave the joining member in a room", async (t) => {
@@ -129,7 +186,7 @@ integration("a room with no active leases starts fresh before the cleanup job ru
   await applyMessage(first.token, first.connectionId, {
     type: "edit", epoch: 0, revision: 0, code: "previous code", language: "javascript",
   });
-  await runRoom(first.token, async () => "previous output");
+  await runRoom({ token: first.token, epoch: 0, revision: 1 }, async () => "previous output");
   await disconnectMember(first.token, first.connectionId);
   await getDb().update(roomMembers).set({ expiresAt: sql`now() - interval '1 second'` })
     .where(eq(roomMembers.id, first.memberId));
@@ -198,4 +255,62 @@ integration("Stream revocation is retried after a member has been removed", asyn
     .where(eq(syncCleanup.id, departed.roomId));
   assert.deepEqual(tracked.releasedUsers, [departed.memberId]);
   assert.deepEqual(tracked.users, [departed.memberId, remaining.memberId]);
+});
+
+integration("only the current revision runs and late results cannot replace newer output", async (t) => {
+  const first = await join(room());
+  t.after(() => leaveRoom(first.token));
+  const request = { token: first.token, epoch: 0, revision: 1 };
+  await applyMessage(first.token, first.connectionId, {
+    type: "edit", epoch: 0, revision: 0, code: "42", language: "javascript",
+  });
+  const unused = t.mock.fn();
+  for (const stale of [{ epoch: 1 }, { revision: 0 }, { revision: undefined }, { epoch: undefined }]) {
+    assert.equal((await runRoom({ ...request, ...stale }, unused)).status, 409);
+  }
+  const legacy = await runRoom({ token: first.token }, async ({ code }) => code);
+  assert.equal(legacy.output, "42");
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const old = runRoom(request, () => {
+    started.resolve();
+    return finish.promise;
+  });
+  await started.promise;
+  assert.equal((await runRoom(request, unused)).status, 409);
+  assert.equal(unused.mock.callCount(), 0);
+  await getDb().update(rooms).set({ runUntil: sql`now() - interval '1 second'` })
+    .where(eq(rooms.id, first.roomId));
+  assert.equal((await runRoom(request, async () => "new")).output, "new");
+  finish.resolve("old");
+  assert.equal((await old).status, 409);
+  assert.equal((await roomSnapshot(first)).output, "new");
+  const deleted = await runRoom(request, async () => {
+    await leaveRoom(first.token);
+    return "removed";
+  });
+  assert.equal(deleted.status, 409);
+});
+
+integration("participant and room run limits count only accepted starts in the last minute", async (t) => {
+  const input = room();
+  const members = [];
+  for (let i = 0; i < 3; i++) {
+    const member = await join(input);
+    members.push(member);
+    t.after(() => leaveRoom(member.token));
+  }
+  const [first, second, third] = members;
+  await applyMessage(first.token, first.connectionId, {
+    type: "edit", epoch: 0, revision: 0, code: "42", language: "javascript",
+  });
+  const run = ({ token }) => runRoom({ token, epoch: 0, revision: 1 }, async () => "42");
+  for (const participant of [first, second]) {
+    for (let i = 0; i < 5; i++) assert.equal((await run(participant)).output, "42");
+    assert.equal((await run(participant)).status, 429);
+  }
+  assert.equal((await run(third)).status, 429);
+  await getDb().update(rooms).set({ recentRuns: Array(10).fill({ member: first.memberId, time: 0 }) })
+    .where(eq(rooms.id, first.roomId));
+  assert.equal((await run(first)).output, "42");
 });

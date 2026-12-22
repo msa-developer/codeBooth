@@ -4,6 +4,7 @@ import next from "next";
 import { WebSocketServer } from "ws";
 import { maxPayload, openCollaboration } from "./src/services/collaboration.js";
 import { sameOrigin } from "./src/services/roomHttp.js";
+import { sweepRooms } from "./src/services/activeRooms.js";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 5001);
@@ -25,4 +26,18 @@ server.on("upgrade", (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, openCollaboration);
 });
 
+let sweeping = false;
+const roomSweep = setInterval(async () => {
+  if (sweeping || !process.env.DATABASE_URL) return;
+  sweeping = true;
+  try {
+    await sweepRooms();
+  } catch (error) {
+    console.error("Room expiry sweep failed", error.code || error.name);
+  } finally {
+    sweeping = false;
+  }
+}, 60000);
+roomSweep.unref();
+server.on("close", () => clearInterval(roomSweep));
 server.listen(port, () => console.log("Sync listening on", port));
