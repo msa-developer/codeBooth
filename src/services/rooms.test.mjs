@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "./db.server.js";
-import { roomMembers, syncCleanup } from "./schema.js";
+import { rooms, roomMembers, syncCleanup } from "./schema.js";
 import { release } from "./resources.js";
 import {
   applyMessage, connectMember, disconnectMember, joinRoom, leaveRoom, roomSnapshot,
-  roomStatus, runRoom, sweepRooms,
+  renewMember, roomStatus, runRoom, sweepRooms, withMember,
 } from "./activeRooms.js";
 
 const database = process.env.TEST_DATABASE_URL;
@@ -93,6 +93,9 @@ integration("reconnect, final leave, and expiry isolate recreated rooms from old
   assert.equal((await roomSnapshot(reconnected)).code, "saved");
 
   await leaveRoom(first.token);
+  assert.deepEqual(await getDb().select().from(rooms).where(eq(rooms.id, first.roomId)), []);
+  assert.deepEqual(await getDb().select().from(roomMembers)
+    .where(eq(roomMembers.roomId, first.roomId)), []);
   assert.equal((await roomStatus(input.roomId)).exists, false);
   const fresh = await join(input);
   t.after(() => leaveRoom(fresh.token));
@@ -108,6 +111,33 @@ integration("reconnect, final leave, and expiry isolate recreated rooms from old
     .where(eq(roomMembers.id, fresh.memberId));
   await sweepRooms();
   assert.equal((await roomStatus(input.roomId)).exists, false);
+});
+
+integration("heartbeat renews a lapsed connection while the room row is locked", async (t) => {
+  const member = await join(room());
+  t.after(() => leaveRoom(member.token));
+  await getDb().update(roomMembers).set({ connectedUntil: sql`now() - interval '1 second'` })
+    .where(eq(roomMembers.id, member.memberId));
+  assert.deepEqual(await roomSnapshot(member), { reconnecting: true });
+
+  await withMember(member.token, async (tx) => {
+    // A competing renewal should succeed before this transaction releases its room lock.
+    await tx.execute(sql`set local idle_in_transaction_session_timeout = '2s'`);
+    assert.equal(await renewMember(member.token, member.connectionId), true);
+  });
+  assert.equal((await roomSnapshot(member)).self, member.memberId);
+
+  const replacement = await attach(member.token);
+  assert.equal(await renewMember(member.token, member.connectionId), false);
+  assert.deepEqual(await roomSnapshot(member), { replaced: true });
+  await getDb().update(roomMembers).set({
+    connectedUntil: sql`now() - interval '1 second'`,
+  }).where(eq(roomMembers.id, member.memberId));
+  assert.deepEqual(await roomSnapshot(member), { replaced: true });
+  await getDb().update(roomMembers).set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(roomMembers.id, member.memberId));
+  assert.equal(await renewMember(replacement.token, replacement.connectionId), false);
+  assert.equal(await roomSnapshot(replacement), undefined);
 });
 
 integration("a concurrent join and final leave always leave the joining member in a room", async (t) => {

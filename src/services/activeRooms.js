@@ -110,12 +110,13 @@ export async function connectMember(token, connectionId) {
 }
 
 export async function renewMember(token, connectionId) {
-  return withMember(token, async (tx, _room, member) => {
-    await tx.update(roomMembers).set({
-      connectedUntil: connectionLease, expiresAt: sessionLease,
-    }).where(memberIs(member.id));
-    return true;
-  }, { connectionId });
+  if (!uuid(token) || !uuid(connectionId)) return false;
+  // The current connection can renew throughout the session lease.
+  const [renewed] = await getDb().update(roomMembers)
+    .set({ connectedUntil: connectionLease, expiresAt: sessionLease })
+    .where(and(eq(roomMembers.token, token), eq(roomMembers.connectionId, connectionId), active))
+    .returning({ id: roomMembers.id });
+  return !!renewed;
 }
 
 export async function disconnectMember(token, connectionId) {
@@ -135,10 +136,12 @@ export async function roomSnapshot({ roomId, memberId, connectionId }) {
     const people = await tx.select({
       id: roomMembers.id, name: roomMembers.name, hand: roomMembers.hand,
       online: sql`coalesce(${connected}, false)`, connectionId: roomMembers.connectionId,
+      active: sql`${active}`,
     }).from(roomMembers).where(roomMembersOf(roomId)).orderBy(asc(roomMembers.joinedAt));
     const self = people.find((p) => p.id === memberId);
-    if (!self?.online) return;
-    if (self.connectionId !== connectionId) return { replaced: true };
+    if (!self?.active) return;
+    if (self.connectionId && self.connectionId !== connectionId) return { replaced: true };
+    if (!self.online) return { reconnecting: true };
     const { owner, epoch, revision, version, code, language, presenter } = room;
     const running = !!room.runUntil && room.runUntil > Date.now();
     return {

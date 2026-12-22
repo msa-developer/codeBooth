@@ -34,6 +34,7 @@ import { useRouter } from "next/navigation";
 
 import { classifyRoom } from "../services/roomStatus";
 import { newRoomId } from "../services/roomId";
+import { post } from "../services/useRoom";
 import { SyncMark } from "../components/icons";
 
 gsap.registerPlugin(ScrollToPlugin, ScrollTrigger);
@@ -753,11 +754,24 @@ const HomePage = () => {
           return;
         }
       }
-      sessionStorage.setItem("username", user.trim());
-      sessionStorage.setItem("roomName", roomName.trim());
+      const room = { roomId: NewId.trim(), roomName: roomName.trim(), username: user.trim() };
+      const key = "sync:" + room.roomId;
+      const savedToken = sessionStorage.getItem(key);
+      try {
+        const { token } = await post("rooms/join", { ...room, token: savedToken }).catch((error) => {
+          if (error.status !== 401 || !savedToken) throw error;
+          return post("rooms/join", room);
+        });
+        sessionStorage.setItem(key, token);
+      } catch (error) {
+        toast.error(error.message);
+        return;
+      }
+      sessionStorage.setItem("username", room.username);
+      sessionStorage.setItem("roomName", room.roomName);
       // Re-enter the transition so it tracks navigation after an awaited lookup.
       startOpeningRoom(() => {
-        nav.push(`/editor/${encodeURIComponent(NewId.trim())}`);
+        nav.push(`/editor/${encodeURIComponent(room.roomId)}`);
       });
     });
   };
