@@ -53,6 +53,7 @@ export default function Workspace() {
   const id = decodeURIComponent(useParams().id);
   const {
     state: s,
+    viewRef,
     error,
     online,
     edit,
@@ -67,6 +68,7 @@ export default function Workspace() {
     [unread, count] = useState(0),
     [emoji, pick] = useState(false),
     [height, resize] = useState(155);
+  const [leaving, setLeaving] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [participantsOpen, setParticipantsOpen] = useState(false);
   const [desktop, setDesktop] = useState(false);
@@ -244,21 +246,19 @@ export default function Workspace() {
           variant="workspace"
           className="text-call-exit"
           title="Leave room"
-          onClick={leave}
+          disabled={leaving}
+          onClick={async () => {
+            setLeaving(true);
+            if (await leave() === false) setLeaving(false);
+          }}
         >
           <LogOut />
           <span className="hidden room:inline">Leave room</span>
         </Button>
       </header>
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <ParticipantsSidebar
-          {...roster}
-          collapsed={collapsed}
-          toggle={() => setCollapsed(!collapsed)}
-          toggleRef={participantsToggle}
-          tilesRef={setDesktopTiles}
-        />
         <main inert={chat && !desktop} className="flex min-w-0 flex-1 flex-col">
+          <div id="compact-video" className="shrink-0 room:hidden" />
           <div className={bar}>
             <NativeSelect
               className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
@@ -273,7 +273,6 @@ export default function Workspace() {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <div id="switcher" />
             <Button
               size="lg"
               className="w-17 rounded-md px-1.5 aria-busy:opacity-100"
@@ -295,11 +294,13 @@ export default function Workspace() {
           <section className="relative min-h-0 flex-1 overflow-hidden [&_.monaco-editor_.overflow-guard:focus-within]:outline-2 [&_.monaco-editor_.overflow-guard:focus-within]:-outline-offset-2 [&_.monaco-editor_.overflow-guard:focus-within]:outline-ring">
             <CodingArea
               state={s}
+              viewRef={viewRef}
+              send={send}
+              online={online}
               canEdit={mine && online}
               edit={edit}
               run={run}
             />
-            <div id="presentation" />
           </section>
           <div className="flex min-h-11 items-center gap-2.5 border-t bg-background px-4 py-1.5 text-workspace [&_svg]:size-4.25 [&_svg]:shrink-0 [&_svg]:text-link">
             <CodeXml />
@@ -334,7 +335,7 @@ export default function Workspace() {
             }}
           />
           <Card
-            className="block h-(--output-height) max-h-[55%] shrink-0 overflow-auto rounded-none border-0 bg-card px-4.5 py-3 text-inherit shadow-none ring-0"
+            className="block h-(--output-height) max-h-[40%] shrink-0 overflow-auto rounded-none border-0 bg-card px-4.5 py-3 text-inherit shadow-none ring-0"
             style={{ "--output-height": `${height}px` }}
           >
             <b className="flex items-center gap-2.5 [&_svg]:size-4.25 [&_svg]:shrink-0">
@@ -346,19 +347,28 @@ export default function Workspace() {
             </pre>
           </Card>
         </main>
+        {!chat && (
+          <ParticipantsSidebar
+            {...roster}
+            collapsed={collapsed}
+            toggle={() => setCollapsed(!collapsed)}
+            toggleRef={participantsToggle}
+            tilesRef={setDesktopTiles}
+          />
+        )}
         <aside
           id="editor-chat"
           aria-label="Chat"
           inert={!chat}
           className={cn(
             "absolute inset-y-0 right-0 z-10 w-full shrink-0 overflow-clip room:static room:z-auto",
-            "motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:max-room:transition-[translate] motion-safe:room:transition-[width] motion-safe:room:duration-250",
+            "motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:max-room:transition-[translate]",
             chat
-              ? "room:w-chat motion-safe:max-room:duration-250"
+              ? "room:w-[24%] motion-safe:max-room:duration-250"
               : "max-room:translate-x-full room:w-0 motion-safe:max-room:duration-180",
           )}
         >
-          <Card className="h-full w-full gap-0 rounded-none bg-background py-0 ring-0 [--card-spacing:0px] room:w-chat room:border-l">
+          <Card className="h-full w-full gap-0 rounded-none bg-background py-0 ring-0 [--card-spacing:0px] room:border-l">
             <CardHeader className="flex h-13.5 shrink-0 items-center gap-2 rounded-none border-b px-3">
               <CardTitle role="heading" aria-level={2} className="text-sm font-semibold">
                 Chat
@@ -375,6 +385,7 @@ export default function Workspace() {
                 <X aria-hidden="true" />
               </Button>
             </CardHeader>
+            <div id="chat-video" className="shrink-0" />
             <CardContent
               id="messages"
               className={cn(
@@ -407,7 +418,7 @@ export default function Workspace() {
       <footer
         className={cn(
           chrome,
-          "relative min-h-13.5 justify-center border-t room:min-h-16.25 max-room:[&_[data-slot=button]]:w-room-control max-room:[&_[data-slot=button]]:px-0 max-room-wide:[&_[data-slot=button]>span]:hidden",
+          "relative min-h-13.5 justify-center border-t room:min-h-16.25 [&_[data-slot=button]]:size-11 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:px-0 max-room:[&_[data-slot=button]]:size-room-control [&_[data-slot=button]>span]:sr-only",
         )}
       >
         <Sheet open={participantsOpen} onOpenChange={changeParticipants}>
@@ -472,11 +483,12 @@ export default function Workspace() {
           {unread || ""}
         </Button>
       </footer>
-      <Communication
+      {!leaving && <Communication
         key={s.self}
         {...{ token, send, chat, closingChat, count, notify, s }}
+        desktop={desktop}
         tilesTarget={desktop ? desktopTiles : mobileTiles}
-      />
+      />}
     </div>
   );
 }

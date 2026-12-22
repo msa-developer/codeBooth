@@ -9,7 +9,6 @@ import {
   ParticipantsAudio,
   hasAudio,
   hasVideo,
-  hasScreenShare,
 } from "@stream-io/video-react-sdk";
 import { StreamChat } from "stream-chat";
 import {
@@ -28,12 +27,14 @@ import {
   MicOff,
   Video,
   VideoOff,
-  ScreenShare,
-  Settings,
-  PhoneOff,
-  Maximize,
-  Phone,
+  CodeXml,
+  Hand,
+  Ellipsis,
+  Pin,
+  PinOff,
 } from "lucide-react";
+import { RoomMembers } from "@/components/ParticipantsSidebar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -59,79 +60,55 @@ class Boundary extends Component {
       : this.props.children;
   }
 }
+async function requestAccess(token, signal) {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      const data = await post("stream/token", { token });
+      if ((data.chat && data.video) || attempt === 3) return data;
+    } catch (error) {
+      if (attempt === 3 || (error.status < 500 && ![408, 429].includes(error.status)))
+        throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+  }
+}
+
 export default function Communication(props) {
-  const [auth, set] = useState(),
-    [attempt, retry] = useState(0);
+  const [auth, set] = useState();
   useEffect(() => {
-    let active = true;
-    const request = () => post("stream/token", { token: props.token });
-    request()
-      .then((data) => {
-        if (active)
-          set({ ...data, tokenProvider: async () => (await request()).token });
-      })
-      .catch(() => {
-        if (active) set(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [attempt, props.token]);
-  if (!auth)
-    return (
-      <>
-        {slot(
-          "media",
-          auth === null ? (
-            <Button
-              variant="workspace"
-              title="Retry call and chat"
-              onClick={() => {
-                set();
-                retry(attempt + 1);
-              }}
-            >
-              <PhoneOff />
-              <span>Retry call</span>
-            </Button>
-          ) : (
-            <Phone />
-          ),
-        )}
-        {slot(
-          "messages",
-          <p>
-            {auth === null
-              ? "Chat unavailable. Retry the call to reconnect."
-              : "Connecting…"}
-          </p>,
-        )}
-      </>
-    );
+    const controller = new AbortController();
+    const { signal } = controller;
+    const request = () => requestAccess(props.token, signal);
+    request().then((data) => {
+      // Each SDK consumes the same initial token and refreshes independently.
+      const provider = () => {
+        let initial = true;
+        return async () => {
+          if (!initial) return (await request()).token;
+          initial = false;
+          return data.token;
+        };
+      };
+      if (!signal.aborted) set({ ...data, provider });
+    }).catch(() => {
+      if (!signal.aborted) set(null);
+    });
+    return () => controller.abort();
+  }, [props.token]);
+  if (!auth) return (
+    <>
+      {slot("media", <small role="status">{auth === null ? "Media offline" : "Connecting…"}</small>)}
+      {slot("messages", <p>{auth === null ? "Chat unavailable" : "Connecting…"}</p>)}
+    </>
+  );
   return (
     <>
       <Boundary id="messages">
-        {auth.chat ? (
-          <Messages {...props} auth={auth} />
-        ) : (
-          slot("messages", <p>Chat unavailable</p>)
-        )}
+        {auth.chat ? <Messages {...props} auth={auth} /> : slot("messages", <p>Chat unavailable</p>)}
       </Boundary>
       <Boundary id="media">
-        {auth.video ? (
-          <Meeting {...props} auth={auth} />
-        ) : (
-          slot(
-            "media",
-            <Button
-              variant="workspace"
-              title="Retry call"
-              onClick={() => retry(attempt + 1)}
-            >
-              <PhoneOff />
-            </Button>,
-          )
-        )}
+        {auth.video ? <Meeting {...props} auth={auth} /> : slot("media", <small>Media offline</small>)}
       </Boundary>
     </>
   );
@@ -169,7 +146,7 @@ function Messages({ auth, chat, closingChat, count, notify }) {
     let active = true;
     const client = new StreamChat(auth.key);
     const ready = client
-      .connectUser(auth.user, auth.tokenProvider)
+      .connectUser(auth.user, auth.provider())
       .then(async () => {
         if (!active) return;
         const room = client.channel("sync", auth.id);
@@ -228,15 +205,13 @@ function Messages({ auth, chat, closingChat, count, notify }) {
   );
 }
 function Meeting({ auth, notify, ...props }) {
-  const [joined, join] = useState(true),
-    [session, set] = useState();
+  const [session, set] = useState();
   useEffect(() => {
-    if (!joined) return;
     let active = true;
     const client = new StreamVideoClient({
       apiKey: auth.key,
       user: auth.user,
-      tokenProvider: auth.tokenProvider,
+      tokenProvider: auth.provider(),
     });
     const call = client.call("sync", auth.id);
     const ready = (async () => {
@@ -246,125 +221,108 @@ function Meeting({ auth, notify, ...props }) {
       if (active) set({ client, call });
     })().catch(() => {
       if (active) {
-        join(false);
-        notify("Could not join the call. You can keep coding.");
+        set(null);
+        notify("Media unavailable. You can keep coding.");
       }
     });
     return () => {
       active = false;
+      void Promise.allSettled([call.microphone.disable(), call.camera.disable()]);
       ready
         .then(() => call.leave())
         .catch(() => {})
         .finally(() => client.disconnectUser());
     };
-  }, [auth, joined, notify]);
-  if (!joined)
-    return slot(
-      "media",
-      <Button variant="workspace" title="Join call" onClick={() => join(true)}>
-        <Phone />
-        <span>Join call</span>
-      </Button>,
-    );
-  if (!session) return slot("media", <Phone />);
+  }, [auth, notify]);
+  if (!session) return slot("media", <small role="status">{session === null ? "Media offline" : "Connecting…"}</small>);
   return (
     <StreamVideo client={session.client}>
       <StreamCall call={session.call}>
-        <Controls
-          {...props}
-          call={session.call}
-          notify={notify}
-          leave={() => {
-            set();
-            join(false);
-          }}
-        />
+        <Controls {...props} call={session.call} notify={notify} />
       </StreamCall>
     </StreamVideo>
   );
 }
-function Controls({ s, send, notify, call, leave, tilesTarget }) {
+
+function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
   const {
     useParticipants,
     useCameraState,
     useMicrophoneState,
-    useScreenShareState,
     useSpeakerState,
     useCallCallingState,
   } = useCallStateHooks();
   const all = useParticipants(),
     cam = useCameraState(),
     mic = useMicrophoneState(),
-    share = useScreenShareState(),
     speaker = useSpeakerState(),
     status = useCallCallingState();
   const [settings, toggle] = useState(false);
-  const [presentation, setPresentation] = useState({
-    id: s.presenter,
-    watch: true,
-  });
-  if (presentation.id !== s.presenter) {
-    setPresentation({ id: s.presenter, watch: true });
-  }
-  const { watch } = presentation;
-  const mine = s.presenter === s.self,
-    screen = all.find((p) => p.userId === s.presenter && hasScreenShare(p));
+  const [pin, setPin] = useState(null);
+  const participants = new Map(all.map(p => [p.userId, p]));
+  const pinned = participants.get(pin) || participants.get(s.owner);
+  const remaining = s.people.filter(p => !participants.has(p.id));
+  const raised = new Set(s.people.filter(p => p.hand).map(p => p.id));
+  const tile = (p, compact = false) => (
+    <Card
+      key={p.sessionId}
+      className={cn(
+        "relative mx-3 my-2 grid place-items-center gap-0 overflow-hidden rounded-xl border-2 border-transparent bg-secondary p-0 ring-0 [&_video]:object-cover!",
+        compact ? "h-[min(16dvh,8rem)]" : "aspect-video max-h-[27dvh] min-h-28",
+        p.isSpeaking && "border-link",
+      )}
+    >
+      {hasVideo(p) ? (
+        <div className="absolute inset-0"><ParticipantView participant={p} muteAudio /></div>
+      ) : (
+        <Avatar size="lg"><AvatarFallback>{p.name?.charAt(0).toUpperCase()}</AvatarFallback></Avatar>
+      )}
+      <span className="absolute bottom-1 left-1 flex max-w-[80%] items-center gap-1 rounded-md bg-black/65 px-2 py-1 text-xs text-white [&_svg]:size-3.5 [&_svg]:shrink-0">
+        {raised.has(p.userId) && <Hand aria-label="Hand raised" className="text-link" />}
+        {p.userId === s.owner && <CodeXml aria-label="Has editing control" />}
+        {hasAudio(p) ? <Mic /> : <MicOff />}
+        <span className="truncate">{p.name}{p.isLocalParticipant && " (you)"}</span>
+      </span>
+      <Button
+        variant="workspace"
+        size="icon-sm"
+        className="absolute top-1 right-1 rounded-full"
+        title={pin === p.userId ? "Follow current editor" : "Pin " + p.name}
+        aria-pressed={pin === p.userId}
+        onClick={() => setPin(pin === p.userId ? null : p.userId)}
+      >
+        {pin === p.userId ? <PinOff /> : <Pin />}
+      </Button>
+    </Card>
+  );
   const attempt = (fn) =>
     Promise.resolve()
       .then(fn)
       .catch(() =>
         notify("Device unavailable. Check permissions and try again."),
       );
-  const stopSharing = useEffectEvent(() => send("stop"));
-  useEffect(() => {
-    if (!mine) return;
-    let active = true;
-    call.screenShare.enable().catch(() => {
-      if (active) {
-        stopSharing();
-        notify("Screen sharing cancelled or unavailable.");
-      }
-    });
-    return () => {
-      active = false;
-      call.screenShare.disable().catch(() => {});
-    };
-  }, [call.screenShare, mine, notify]);
-  useEffect(() => {
-    if (share.isEnabled) return () => stopSharing();
-  }, [share.isEnabled]);
   return (
     <>
-      <ParticipantsAudio
-        participants={all.filter((p) => !p.isLocalParticipant)}
-      />
+      <ParticipantsAudio participants={all.filter((p) => !p.isLocalParticipant)} />
+      {chat && pinned && slot("chat-video", tile(pinned, true))}
+      {!desktop && !chat && pinned && slot("compact-video", tile(pinned, true))}
       {tilesTarget && createPortal(
         <>
-          {status !== "joined" && <p>{status}</p>}
-          {all.map((p) => (
-            <Card
-              key={p.sessionId}
-              className={cn(
-                "m-3 block gap-0 overflow-hidden rounded-room-tile border-2 border-transparent bg-secondary p-0 text-inherit shadow-none ring-0",
-                p.isSpeaking && "border-link",
-              )}
-            >
-              {hasVideo(p) && <ParticipantView participant={p} muteAudio />}
-              <b className="flex items-center gap-2.5 p-2 [&_svg]:size-4.25 [&_svg]:shrink-0">
-                {hasAudio(p) ? <Mic /> : <MicOff />}
-                {hasVideo(p) ? <Video /> : <VideoOff />}
-                {p.name}
-              </b>
-            </Card>
-          ))}
+          {pinned && tile(pinned)}
+          {all.filter(p => p !== pinned).map(p => tile(p))}
+          {remaining.length > 0 && (
+            <RoomMembers people={remaining} self={s.self} owner={s.owner} />
+          )}
         </>,
         tilesTarget,
       )}
       {slot(
         "media",
         <>
+          {status !== "joined" && <small role="status">{status}</small>}
           <Button
             variant="workspace"
+            disabled={status !== "joined"}
             title="Microphone"
             aria-pressed={mic.isEnabled}
             onClick={() => attempt(() => call.microphone.toggle())}
@@ -374,6 +332,7 @@ function Controls({ s, send, notify, call, leave, tilesTarget }) {
           </Button>
           <Button
             variant="workspace"
+            disabled={status !== "joined"}
             title="Camera"
             aria-pressed={cam.isEnabled}
             onClick={() => attempt(() => call.camera.toggle())}
@@ -381,24 +340,13 @@ function Controls({ s, send, notify, call, leave, tilesTarget }) {
             {cam.isEnabled ? <Video /> : <VideoOff />}
             <span>Camera</span>
           </Button>
-          {navigator.mediaDevices?.getDisplayMedia && (
-            <Button
-              variant="workspace"
-              title={mine ? "Stop sharing" : "Share screen"}
-              disabled={!!s.presenter && !mine}
-              aria-pressed={mine}
-              onClick={() => send(mine ? "stop" : "share")}
-            >
-              <ScreenShare />
-              <span>{mine ? "Stop" : "Share"}</span>
-            </Button>
-          )}
           <Button
             variant="workspace"
-            title="Devices"
+            title="More"
+            aria-expanded={settings}
             onClick={() => toggle(!settings)}
           >
-            <Settings />
+            <Ellipsis />
           </Button>
           {settings && (
             <Card className="absolute bottom-full z-10 block rounded-xl border bg-card p-3.5 shadow-panel ring-0 max-room:left-[10%]">
@@ -434,49 +382,8 @@ function Controls({ s, send, notify, call, leave, tilesTarget }) {
               ))}
             </Card>
           )}
-          <Button
-            variant="workspace"
-            title="Leave call"
-            className="text-call-exit"
-            onClick={() => {
-              if (mine) send("stop");
-              leave();
-            }}
-          >
-            <PhoneOff />
-          </Button>
         </>,
       )}
-      {screen &&
-        slot(
-          "switcher",
-          <Button
-            variant="workspace"
-            className="max-room:px-1.5"
-            onClick={() => setPresentation({ ...presentation, watch: !watch })}
-          >
-            {watch ? "Show code" : "Watch " + screen.name}
-          </Button>,
-        )}
-      {screen &&
-        watch &&
-        slot(
-          "presentation",
-          <div className="absolute inset-0 z-5 bg-black [&_video]:object-contain!">
-            <ParticipantView
-              participant={screen}
-              trackType="screenShareTrack"
-              muteAudio
-            />
-            <Button
-              variant="workspace"
-              className="absolute top-2.5 right-2.5"
-              onClick={(e) => e.currentTarget.parentNode.requestFullscreen()}
-            >
-              {screen.name} is presenting <Maximize />
-            </Button>
-          </div>,
-        )}
     </>
   );
 }

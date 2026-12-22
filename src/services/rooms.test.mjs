@@ -6,7 +6,7 @@ import { getDb } from "./db.server.js";
 import { rooms, roomMembers, syncCleanup } from "./schema.js";
 import { release } from "./resources.js";
 import {
-  applyMessage, connectMember, disconnectMember, joinRoom, leaveRoom, roomSnapshot,
+  applyMessage, publishView, connectMember, disconnectMember, joinRoom, leaveRoom, roomSnapshot,
   renewMember, roomStatus, runRoom, sweepRooms, withMember,
 } from "./activeRooms.js";
 
@@ -29,7 +29,7 @@ async function join(input) {
   return { ...await attach(token), created };
 }
 
-integration("room members share authoritative edits, ownership, execution and presentation", async (t) => {
+integration("room members share authoritative edits, ownership, execution and cursor updates", async (t) => {
   const input = room();
   const first = await join(input);
   t.after(() => leaveRoom(first.token));
@@ -71,11 +71,30 @@ integration("room members share authoritative edits, ownership, execution and pr
   }), { output: "42", version: (await roomSnapshot(second)).version });
   assert.equal((await roomSnapshot(second)).output, "42");
 
-  assert.equal(await applyMessage(first.token, first.connectionId, { type: "share" }), true);
-  assert.equal(await applyMessage(second.token, second.connectionId, { type: "share" }), false);
-  assert.equal((await roomSnapshot(second)).presenter, first.memberId);
+  const listener = await getDb().$client.connect();
+  const views = [];
+  const receive = ({ payload }) => {
+    const event = JSON.parse(payload);
+    if (event.view && event.roomId === owner.roomId) views.push(event.view);
+  };
+  listener.on("notification", receive);
+  try {
+    await listener.query("LISTEN codebooth_room");
+    const view = { epoch: 1, anchor: [1, 1], cursor: [1, 3], top: [1, 1] };
+    const before = await roomSnapshot(second);
+    await publishView(first.token, first.connectionId, view);
+    await publishView(owner.token, owner.connectionId, { ...view, epoch: 0 });
+    await publishView(owner.token, owner.connectionId, { ...view, cursor: [-1, 0] });
+    await publishView(owner.token, owner.connectionId, view);
+    await listener.query("SELECT 1");
+    assert.deepEqual(views, [view]);
+    assert.equal((await roomSnapshot(second)).version, before.version);
+  } finally {
+    await listener.query("UNLISTEN codebooth_room");
+    listener.off("notification", receive);
+    listener.release();
+  }
   await disconnectMember(first.token, first.connectionId);
-  assert.equal((await roomSnapshot(second)).presenter, null);
   assert.equal((await roomSnapshot(second)).owner, owner.memberId);
 });
 

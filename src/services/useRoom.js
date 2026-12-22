@@ -22,6 +22,7 @@ export function useRoom(roomId, notify) {
     [online, status] = useState(false),
     [error, fail] = useState(""),
     [session, setSession] = useState();
+  const viewRef = useRef(null);
   const ref = useRef({}),
     key = "sync:" + roomId;
   useEffect(() => {
@@ -57,6 +58,11 @@ export function useRoom(roomId, notify) {
       socket.onmessage = (e) => {
         if (done) return;
         const data = JSON.parse(e.data);
+        if (data.view) {
+          if (current.state?.owner === data.owner && current.state.epoch === data.view.epoch)
+            viewRef.current?.(data.view);
+          return;
+        }
         if (data.emoji) return notify(data.by + "  " + data.emoji);
         clearTimeout(handshake);
         if (!hasSnapshot) sessionStorage.removeItem("creatingRoom");
@@ -153,12 +159,12 @@ export function useRoom(roomId, notify) {
     } catch (error) {
       ref.current.leaving = false;
       notify(error.message);
-      return;
+      return false;
     }
     sessionStorage.removeItem(key);
     sessionStorage.removeItem("roomName");
     sessionStorage.removeItem("username");
     location.replace("/");
   }
-  return { state, error, online, edit, run, leave, send, ...session };
+  return { viewRef, state, error, online, edit, run, leave, send, ...session };
 }

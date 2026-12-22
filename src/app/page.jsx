@@ -8,7 +8,7 @@ import {
   Menu,
   MessageSquare,
   Play,
-  ScreenShare,
+  Video,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -430,14 +430,14 @@ const features = [
   },
   {
     title: "Talk while you code",
-    body: "Talk over voice, share your screen, or discuss a line of code in the room chat.",
+    body: "Talk over voice, turn on video, or discuss a line of code in the room chat.",
     preview: (
       <div className="mx-auto w-full max-w-76">
         <div className={cn(previewPanel, "mr-[13%] -rotate-4")}>
           <Capture name="voice" className="rounded-none border-0 [&_img]:w-full" />
           <div className="flex items-center gap-2 border-t px-3 py-2.5 text-xs font-medium text-link">
-            <ScreenShare className="size-4" />
-            Share screen
+            <Video className="size-4" />
+            Camera
           </div>
         </div>
         <div className={cn(previewPanel, "relative -mt-1 ml-[13%] rotate-3 px-4 py-3")}>
@@ -445,7 +445,7 @@ const features = [
             <MessageSquare className="size-4 text-link" />
             Theo in Chat
           </div>
-          <p className="mt-2 text-sm text-pretty">I’ll share my screen.</p>
+          <p className="mt-2 text-sm text-pretty">I’ll walk through the code.</p>
         </div>
       </div>
     ),

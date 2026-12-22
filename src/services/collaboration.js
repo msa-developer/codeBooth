@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import {
-  applyMessage, connectMember, disconnectMember, renewMember, roomEvents, roomSnapshot,
+  applyMessage, publishView, connectMember, disconnectMember, renewMember, roomEvents, roomSnapshot,
 } from "./activeRooms.js";
 
 export const maxPayload = 650000;
@@ -103,6 +103,23 @@ export function openCollaboration(ws) {
     });
   }
 
+  // Keep only the newest sample while the database or network is slow.
+  let pendingView, viewTimer;
+  async function flushView() {
+    if (!pendingView || ws.readyState !== 1) {
+      viewTimer = undefined;
+      return;
+    }
+    const sample = pendingView;
+    pendingView = undefined;
+    try {
+      await publishView(token, connectionId, sample);
+    } catch {
+      // Presence loss should never disconnect an editor.
+    }
+    viewTimer = setTimeout(flushView, 100);
+  }
+
   let pong = true;
   let renewing = false;
   async function beat() {
@@ -129,6 +146,7 @@ export function openCollaboration(ws) {
     clearTimeout(handshake);
     clearTimeout(typingTimer);
     clearInterval(heartbeat);
+    clearTimeout(viewTimer);
     subscription?.stop();
     // Wait for an in-flight handshake before clearing the lease.
     // If renewal races with disconnect, its connection ID must still match.
@@ -146,7 +164,9 @@ export function openCollaboration(ws) {
         if (ws.readyState !== 1) return;
         heartbeat = setInterval(beat, 10000);
         subscription = subscribe(session.roomId, (event) => {
-          if (event.emoji) {
+          if (event.view) {
+            if (event.owner !== session.memberId) send(event);
+          } else if (event.emoji) {
             enqueue(() => send({ emoji: event.emoji, by: event.by }));
           } else queueRefresh();
         }, abort);
@@ -162,6 +182,11 @@ export function openCollaboration(ws) {
         return;
       }
       if (!message || typeof message !== "object") return;
+      if (message.type === "view") {
+        pendingView = message;
+        viewTimer ??= setTimeout(flushView, 0);
+        return;
+      }
       const applied = await applyMessage(token, connectionId, message);
       if (applied !== true) await refresh(true);
     });

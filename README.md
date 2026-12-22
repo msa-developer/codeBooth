@@ -8,7 +8,9 @@ npm run db:migrate
 npm run dev
 ```
 
-Open http://localhost:5001. Anyone who knows the room ID can look up its name and join, so treat the ID as an invitation. **Take control** transfers editing rights. Everyone can run the shared code with Ctrl/Command + Enter.
+Open http://localhost:5001. Anyone who knows the room ID can look up its name and join, so treat the ID as an invitation. One person edits at a time. Anyone can select **Take control** immediately. Everyone can run the shared code with Ctrl/Command + Enter.
+
+Everyone joins with their microphone and camera off and can turn either on independently. Viewers follow the current editor’s cursor, selection and scroll position. Scroll manually to pause, then select **Resume following** to catch up. Pinning a video only changes your own view.
 
 ## Configuration
 
@@ -16,7 +18,7 @@ Open http://localhost:5001. Anyone who knows the room ID can look up its name an
 - Configure [Vercel Sandbox](#code-execution) for shared code execution.
 - For Chat and Video, set `STREAM_API_KEY` and `STREAM_API_SECRET` for a dedicated Stream app. Create a Chat channel type and a Video call type named `sync`. The app provisions memberships server-side and issues five-minute tokens.
 - Restrict Chat read, send, reply, typing and reactions to channel members. Allow users to edit and delete only their own messages. Disable uploads, client channel creation, membership administration, direct messages and access to other channel types.
-- Restrict Video join and read to members. Grant members publication of audio, video and screen shares. Disable client creation, membership changes, recording and transcription.
+- Give the Video `call_member` role `join-call`, `read-call`, `send-audio` and `send-video`. Every participant receives this same role automatically. Disable client creation, membership changes, recording and transcription.
 - Configure Inngest event and signing keys and sync `/api/inngest`. For local development use `INNGEST_DEV=1` and run `npx inngest-cli@latest dev -u http://localhost:5001/api/inngest`.
 
 ## Code execution
