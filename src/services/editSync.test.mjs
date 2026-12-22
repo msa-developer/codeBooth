@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applySnapshot, queueEdit, waitForSync } from "./editSync.js";
+import { applySnapshot, disconnect, leaveAfterSync, queueEdit, waitForSync } from "./editSync.js";
 
 function setup() {
   const initial = {
@@ -67,4 +67,54 @@ test("sync times out after 20 seconds", async t => {
   const run = waitForSync(room, room.state, () => {});
   t.mock.timers.tick(20_000);
   await assert.rejects(run, /still syncing/);
+});
+
+test("reconnect sends the latest draft once whether or not the first edit arrived", async () => {
+  for (const committed of [false, true]) {
+    const { room, sent, edit, snapshot } = setup();
+    edit("a");
+    edit("ab", "python");
+    disconnect(room);
+    disconnect(room);
+    const revision = committed ? 4 : 3;
+    const server = { revision, code: committed ? "a" : "" };
+    snapshot(server);
+    snapshot(server);
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1], { type: "edit", revision, code: "ab", language: "python" });
+    const target = room.state;
+    snapshot({ revision: revision + 1, code: "ab", language: "python" });
+    await waitForSync(room, target);
+  }
+});
+
+test("reconnect never overwrites a different editor, session or competing edit", () => {
+  for (const change of [{ epoch: 2 }, { self: "b", owner: "b" }, { revision: 4 }]) {
+    const { room, sent, edit, snapshot } = setup();
+    edit("a");
+    edit("ab");
+    disconnect(room);
+    snapshot({ code: "server", ...change });
+    assert.equal(room.state.code, "server");
+    assert.equal(sent.length, 1);
+  }
+});
+
+test("leave drains queued edits before the request and a failed leave permits more edits", async () => {
+  const { room, sent, edit, snapshot } = setup();
+  edit("a");
+  edit("ab");
+  let requested = false;
+  const leave = leaveAfterSync(room, async () => {
+    requested = true;
+    throw new Error("offline");
+  });
+  snapshot({ revision: 4, code: "a" });
+  assert.equal(requested, false);
+  assert.equal(sent[1].code, "ab");
+  snapshot({ revision: 5, code: "ab" });
+  await assert.rejects(leave, /offline/);
+  assert.equal(room.leaving, false);
+  edit("abc");
+  assert.equal(sent[2].revision, 5);
 });

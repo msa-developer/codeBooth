@@ -1,4 +1,4 @@
-import { applySnapshot, queueEdit, waitForSync } from "./editSync.js";
+import { applySnapshot, disconnect, leaveAfterSync, queueEdit, waitForSync } from "./editSync.js";
 import { useState, useEffect, useRef } from "react";
 import { getRoomName } from "./username";
 export async function post(path, body) {
@@ -92,7 +92,7 @@ export function useRoom(roomId, notify) {
         clearTimeout(handshake);
         if (done) return;
         status(false);
-        current.state = null;
+        disconnect(current);
         if (e.code === 4001) {
           if (current.leaving) return;
           sessionStorage.removeItem(key);
@@ -115,7 +115,7 @@ export function useRoom(roomId, notify) {
   }, [key, notify, roomId]);
   function send(type, fields = {}) {
     const { ws, state, leaving } = ref.current;
-    if (ws?.readyState === 1 && state && !leaving)
+    if (ws?.readyState === 1 && state && (!leaving || type === "edit"))
       ws.send(
         JSON.stringify({
           type,
@@ -153,11 +153,10 @@ export function useRoom(roomId, notify) {
   }
   async function leave() {
     if (ref.current.leaving) return;
-    ref.current.leaving = true;
+    const room = ref.current;
     try {
-      await post("rooms/leave", { token: ref.current.token });
+      await leaveAfterSync(room, () => post("rooms/leave", { token: room.token }));
     } catch (error) {
-      ref.current.leaving = false;
       notify(error.message);
       return false;
     }

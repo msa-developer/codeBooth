@@ -263,7 +263,7 @@ export default function Workspace() {
             <NativeSelect
               className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
               aria-label="Language"
-              disabled={!mine || !online}
+              disabled={!mine || !online || leaving}
               value={s.language}
               onChange={(e) => edit(s.code, e.target.value)}
             >
@@ -297,7 +297,7 @@ export default function Workspace() {
               viewRef={viewRef}
               send={send}
               online={online}
-              canEdit={mine && online}
+              canEdit={mine && online && !leaving}
               edit={edit}
               run={run}
             />
