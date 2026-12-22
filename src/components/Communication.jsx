@@ -283,7 +283,7 @@ function Meeting({ auth, notify, ...props }) {
     </StreamVideo>
   );
 }
-function Controls({ s, send, notify, call, leave }) {
+function Controls({ s, send, notify, call, leave, tilesTarget }) {
   const {
     useParticipants,
     useCameraState,
@@ -338,8 +338,7 @@ function Controls({ s, send, notify, call, leave }) {
       <ParticipantsAudio
         participants={all.filter((p) => !p.isLocalParticipant)}
       />
-      {slot(
-        "tiles",
+      {tilesTarget && createPortal(
         <>
           {status !== "joined" && <p>{status}</p>}
           {all.map((p) => (
@@ -359,6 +358,7 @@ function Controls({ s, send, notify, call, leave }) {
             </Card>
           ))}
         </>,
+        tilesTarget,
       )}
       {slot(
         "media",
