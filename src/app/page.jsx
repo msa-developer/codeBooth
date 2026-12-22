@@ -487,13 +487,23 @@ function WorkflowPreview({ children }) {
 function Workflow() {
   const [activeStep, setActiveStep] = useState(steps[0][0]);
   const section = useRef(null);
-  const { contextSafe } = useGSAP({ scope: section });
+  const descriptions = "[data-step-description]";
+
+  const { contextSafe } = useGSAP((_, contextSafe) => {
+    const motion = matchMedia(motionQuery);
+    const handleMotionChange = contextSafe((event) => {
+      if (!event.matches) {
+        gsap.set(descriptions, { overwrite: true, clearProps: "height,opacity" });
+      }
+    });
+
+    motion.addEventListener("change", handleMotionChange);
+    return () => motion.removeEventListener("change", handleMotionChange);
+  }, { scope: section });
 
   const selectStep = contextSafe((nextStep) => {
-    const descriptions = gsap.utils.toArray("[data-step-description]");
-
     if (matchMedia(motionQuery).matches) {
-      for (const description of descriptions) {
+      for (const description of gsap.utils.toArray(descriptions)) {
         const step = description.dataset.stepDescription;
         if (step !== activeStep && step !== nextStep) continue;
 
@@ -510,8 +520,6 @@ function Workflow() {
           clearProps: "height,opacity",
         });
       }
-    } else {
-      gsap.set(descriptions, { overwrite: true, clearProps: "height,opacity" });
     }
 
     setActiveStep(nextStep);
