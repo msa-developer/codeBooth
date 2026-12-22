@@ -1,3 +1,4 @@
+import { applySnapshot, queueEdit, waitForSync } from "./editSync.js";
 import { useState, useEffect, useRef } from "react";
 import { getRoomName } from "./username";
 export async function post(path, body) {
@@ -62,7 +63,6 @@ export function useRoom(roomId, notify) {
         hasSnapshot = true;
         attempts = 0;
         const last = current.state;
-        current.ack = data.revision;
         // HTTP can deliver the final output before an older socket snapshot.
         if (last && last.version > data.version) {
           data.output = last.output;
@@ -78,20 +78,7 @@ export function useRoom(roomId, notify) {
             data.people.find((p) => p.id === data.owner)?.name +
               " took editing control.",
           );
-        if (
-          !data.rejected &&
-          last?.self === data.self &&
-          last.epoch === data.epoch &&
-          last.revision > data.revision &&
-          data.owner === data.self
-        ) {
-          Object.assign(data, {
-            revision: last.revision,
-            code: last.code,
-            language: last.language,
-          });
-        }
-        current.state = data;
+        applySnapshot(current, data, send);
         set(data);
         status(true);
       };
@@ -142,26 +129,14 @@ export function useRoom(roomId, notify) {
       set({ ...s });
       return;
     }
-    send("edit", { code, language });
-    c.state = { ...s, code, language, revision: s.revision + 1 };
+    queueEdit(c, code, language, send);
     set(c.state);
   }
   async function run(onSync) {
     const c = ref.current;
     const target = c.state;
     if (!target?.code.trim()) return;
-    const deadline = Date.now() + 4500;
-    if (c.ack !== target.revision) onSync(true);
-    while (c.state && c.state.epoch === target.epoch &&
-      c.ack < target.revision && Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 25));
-    }
-    if (c.state?.epoch !== target.epoch || c.ack !== target.revision ||
-        c.state.revision !== target.revision || c.state.code !== target.code ||
-        c.state.language !== target.language) {
-      throw new Error("Code is still syncing. Please try again.");
-    }
-    onSync(false);
+    await waitForSync(c, target, onSync);
     const { output, version } = await post("run", {
       token: c.token, epoch: target.epoch, revision: target.revision,
     });
