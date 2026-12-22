@@ -225,13 +225,23 @@ export async function applyMessage(token, connectionId, message) {
   }, { connectionId });
 }
 
-export async function runRoom(token, execute) {
+export async function runRoom({ token, epoch, revision }, execute) {
   const run = await withMember(token, async (tx, room, member) => {
     if (!member.online) return { status: 403 };
-    if (room.runUntil > Date.now() || !room.code.trim()) return { status: 409, output: room.output };
+    if (epoch !== room.epoch || revision !== room.revision || !room.code.trim()) {
+      return { status: 409, error: "Code is still syncing. Please try again." };
+    }
+    const time = Date.now();
+    if (room.runUntil > time) return { status: 409, error: "Code is already running in this room." };
+    // The room row lock serializes admission across all function instances.
+    const recentRuns = room.recentRuns.filter(run => run.time > time - 60000);
+    if (recentRuns.length >= 10 || recentRuns.filter(run => run.member === member.id).length >= 5) {
+      return { status: 429, error: "Run limit reached. Try again in a minute." };
+    }
+    recentRuns.push({ member: member.id, time });
     const runId = randomUUID();
     await update(tx, room, {
-      runId, runUntil: sql`clock_timestamp() + interval '30 seconds'`, output: "Running for " + member.name,
+      recentRuns, runId, runUntil: sql`clock_timestamp() + interval '30 seconds'`, output: "Running for " + member.name + "…",
     });
     return { roomId: room.id, runId, code: room.code, language: room.language };
   });
@@ -241,12 +251,12 @@ export async function runRoom(token, execute) {
   try {
     output = String(await execute(run)).replaceAll("\0", "").slice(0, 65536);
   } catch {
-    output = "Execution unavailable. Check the runner configuration.";
+    output = "Code execution is currently unavailable.";
   }
   return getDb().transaction(async (tx) => {
     const [room] = await tx.select().from(rooms).where(roomIs(run.roomId)).for("update");
     if (!room || room.runId !== run.runId) return { status: 409 };
     await update(tx, room, { output, runId: null, runUntil: null });
-    return { output };
+    return { output, version: room.version + 1 };
   });
 }

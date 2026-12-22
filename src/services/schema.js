@@ -16,6 +16,7 @@ export const rooms = pgTable("rooms", {
   output: text().notNull().default(""),
   runId: uuid("run_id"),
   runUntil: time("run_until"),
+  recentRuns: jsonb("recent_runs").notNull().default([]),
   typingUntil: time("typing_until"),
   presenter: uuid(),
 });

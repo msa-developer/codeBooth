@@ -15,6 +15,13 @@
       "when": 1797868476958,
       "tag": "0001_track_stream_revocations",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797933292458,
+      "tag": "0002_room_run_limits",
+      "breakpoints": true
     }
   ]
 }

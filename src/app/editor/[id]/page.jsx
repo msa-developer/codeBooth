@@ -32,7 +32,7 @@ import dynamic from "next/dynamic";
 import { SyncMark } from "@/components/icons";
 import CodingArea, { LANGUAGES } from "@/components/CodingArea";
 import { ParticipantsSidebar, ParticipantsSheet } from "@/components/ParticipantsSidebar";
-import { useRoom, post } from "@/services/useRoom";
+import { useRoom } from "@/services/useRoom";
 const roomViewport = "(min-width: 50.0625rem)";
 const frame =
   "flex h-dvh flex-col overflow-hidden bg-card text-sm leading-normal text-foreground";
@@ -55,6 +55,7 @@ export default function Workspace() {
     error,
     online,
     edit,
+    run: runCode,
     leave,
     send,
     token,
@@ -70,6 +71,7 @@ export default function Workspace() {
   const [desktopTiles, setDesktopTiles] = useState(null);
   const [mobileTiles, setMobileTiles] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [syncing, setSyncing] = useState(false);
   const [runPending, setRunPending] = useState(false);
   const participantsToggle = useRef(null);
   const copyTimer = useRef(null);
@@ -169,13 +171,14 @@ export default function Workspace() {
     owner = s.people.find((p) => p.id === s.owner);
   const running = runPending || s.running;
   async function run() {
-    if (!online || running || !s.code.trim()) return;
+    if (!online || running) return;
     setRunPending(true);
     try {
-      await post("run", { token });
+      await runCode(setSyncing);
     } catch (error) {
       notify(error.message);
     } finally {
+      setSyncing(false);
       setRunPending(false);
     }
   }
@@ -336,8 +339,8 @@ export default function Workspace() {
               <Terminal />
               Output
             </b>
-            <pre className="mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap">
-              {s.output || "Run code to see output here."}
+            <pre role="status" className="mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap">
+              {syncing ? "Synchronizing code…" : s.output || "Run code to see output here."}
             </pre>
           </Card>
         </main>

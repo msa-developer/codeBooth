@@ -23,5 +23,11 @@ services:
         sync: false
       - key: INNGEST_SIGNING_KEY
         sync: false
-      - key: RUNNER_URL
+      - key: SANDBOX_TEAM_ID
+        sync: false
+      - key: SANDBOX_PROJECT_ID
+        sync: false
+      - key: SANDBOX_SNAPSHOT_ID
+        sync: false
+      - key: VERCEL_SANDBOX_TOKEN
         sync: false

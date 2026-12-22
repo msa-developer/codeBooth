@@ -61,6 +61,13 @@ export function useRoom(roomId, notify) {
         hasSnapshot = true;
         attempts = 0;
         const last = current.state;
+        current.ack = data.revision;
+        // HTTP can deliver the final output before an older socket snapshot.
+        if (last && last.version > data.version) {
+          data.output = last.output;
+          data.running = last.running;
+          data.version = last.version;
+        }
         if (
           last?.self === data.self &&
           last.owner === data.self &&
@@ -128,6 +135,7 @@ export function useRoom(roomId, notify) {
     const c = ref.current,
       s = c.state;
     if (!s || s.self !== s.owner || c.leaving || c.ws?.readyState !== 1) return;
+    if (code === s.code && language === s.language) return;
     if (code.length > 100000) {
       notify("Code limit is 100,000 characters");
       set({ ...s });
@@ -136,6 +144,30 @@ export function useRoom(roomId, notify) {
     send("edit", { code, language });
     c.state = { ...s, code, language, revision: s.revision + 1 };
     set(c.state);
+  }
+  async function run(onSync) {
+    const c = ref.current;
+    const target = c.state;
+    if (!target?.code.trim()) return;
+    const deadline = Date.now() + 4500;
+    if (c.ack !== target.revision) onSync(true);
+    while (c.state && c.state.epoch === target.epoch &&
+      c.ack < target.revision && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    if (c.state?.epoch !== target.epoch || c.ack !== target.revision ||
+        c.state.revision !== target.revision || c.state.code !== target.code ||
+        c.state.language !== target.language) {
+      throw new Error("Code is still syncing. Please try again.");
+    }
+    onSync(false);
+    const { output, version } = await post("run", {
+      token: c.token, epoch: target.epoch, revision: target.revision,
+    });
+    if (c.state && version > c.state.version) {
+      c.state = { ...c.state, output, version, running: false };
+      set(c.state);
+    }
   }
   async function leave() {
     if (ref.current.leaving) return;
@@ -152,5 +184,5 @@ export function useRoom(roomId, notify) {
     sessionStorage.removeItem("username");
     location.replace("/");
   }
-  return { state, error, online, edit, leave, send, token };
+  return { state, error, online, edit, run, leave, send, token };
 }
