@@ -8,17 +8,19 @@ import { sameOrigin } from "./src/services/roomHttp.js";
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 5001);
 if (dev) await import("./scripts/copy-monaco.mjs");
-// Keep Next’s automatic upgrade listener separate. The listener below
-// dispatches HMR to Next and collaboration to its own handler.
-const app = next({ dev, port, httpServer: createServer() });
+// Give Next its own upgrade listener so it leaves the collaboration socket alone.
+const nextHttpServer = createServer();
+const app = next({ dev, port, httpServer: nextHttpServer });
 await app.prepare();
 const handle = app.getRequestHandler();
-const upgrade = app.getUpgradeHandler();
 const wss = new WebSocketServer({ noServer: true, maxPayload });
 const server = createServer(handle);
 
 server.on("upgrade", (req, socket, head) => {
-  if (req.url !== "/collaboration") return upgrade(req, socket, head);
+  if (req.url !== "/collaboration") {
+    if (!nextHttpServer.emit("upgrade", req, socket, head)) socket.destroy();
+    return;
+  }
   if (!sameOrigin(req.headers.origin, req.headers.host)) return socket.destroy();
   wss.handleUpgrade(req, socket, head, openCollaboration);
 });
