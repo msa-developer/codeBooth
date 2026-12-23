@@ -22,7 +22,7 @@ const countStyle =
 
 function Roster({ collapsed = false, tilesRef, ...roster }) {
   return (
-    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin]">
       <div ref={tilesRef} className="peer" hidden={collapsed} />
       <div className={collapsed ? undefined : "peer-[:not(:empty)]:hidden"}>
         <RoomMembers {...roster} collapsed={collapsed} />
@@ -60,7 +60,7 @@ export function RoomMembers({ people, self, owner, collapsed = false }) {
                 <AvatarFallback className="border border-stage-border bg-stage text-xs font-medium">
                   {name.charAt(0).toUpperCase()}
                 </AvatarFallback>
-                {collapsed && (
+                {collapsed ? (
                   <span
                     className={cn(
                       "absolute -right-0.5 -bottom-0.5 grid size-3.5 place-items-center rounded-full border border-background bg-secondary text-muted-foreground",
@@ -73,6 +73,14 @@ export function RoomMembers({ people, self, owner, collapsed = false }) {
                       <span className="size-1.5 rounded-full bg-connected" />
                     )}
                   </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border border-background",
+                      online ? "bg-connected" : "bg-muted-foreground",
+                    )}
+                  />
                 )}
               </Avatar>
             </div>

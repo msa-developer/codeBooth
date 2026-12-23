@@ -263,21 +263,23 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
   const pinned = participants.get(pin) || participants.get(s.owner);
   const remaining = s.people.filter(p => !participants.has(p.id));
   const raised = new Set(s.people.filter(p => p.hand).map(p => p.id));
-  const tile = (p, compact = false) => (
+  const tile = (p, variant = "grid") => (
     <Card
       key={p.sessionId}
       className={cn(
-        "relative mx-3 my-2 grid place-items-center gap-0 overflow-hidden rounded-xl border-2 border-transparent bg-secondary p-0 ring-0 [&_video]:object-cover!",
-        compact ? "h-[min(16dvh,8rem)]" : "aspect-video max-h-[27dvh] min-h-28",
+        "relative grid place-items-center gap-0 overflow-hidden rounded-lg border-2 border-transparent bg-secondary p-0 ring-0 [&_video]:object-cover!",
+        variant === "slot" && "h-[min(16dvh,8rem)]",
+        variant === "featured" && "col-span-2 aspect-video",
+        variant === "grid" && "aspect-[4/3]",
         p.isSpeaking && "border-link",
       )}
     >
       {hasVideo(p) ? (
         <div className="absolute inset-0"><ParticipantView participant={p} muteAudio /></div>
       ) : (
-        <Avatar size="lg"><AvatarFallback>{p.name?.charAt(0).toUpperCase()}</AvatarFallback></Avatar>
+        <Avatar size={variant === "grid" ? "default" : "lg"}><AvatarFallback>{p.name?.charAt(0).toUpperCase()}</AvatarFallback></Avatar>
       )}
-      <span className="absolute bottom-1 left-1 flex max-w-[80%] items-center gap-1 rounded-md bg-black/65 px-2 py-1 text-xs text-white [&_svg]:size-3.5 [&_svg]:shrink-0">
+      <span className="absolute bottom-1 left-1 flex max-w-[82%] items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-xs text-white [&_svg]:size-3.5 [&_svg]:shrink-0">
         {raised.has(p.userId) && <Hand aria-label="Hand raised" className="text-link" />}
         {p.userId === s.owner && <CodeXml aria-label="Has editing control" />}
         {hasAudio(p) ? <Mic /> : <MicOff />}
@@ -286,7 +288,7 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
       <Button
         variant="workspace"
         size="icon-sm"
-        className="absolute top-1 right-1 rounded-full"
+        className="absolute top-1 right-1 size-6 rounded-full opacity-60 hover:opacity-100"
         title={pin === p.userId ? "Follow current editor" : "Pin " + p.name}
         aria-pressed={pin === p.userId}
         onClick={() => setPin(pin === p.userId ? null : p.userId)}
@@ -304,12 +306,14 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
   return (
     <>
       <ParticipantsAudio participants={all.filter((p) => !p.isLocalParticipant)} />
-      {chat && pinned && slot("chat-video", tile(pinned, true))}
-      {!desktop && !chat && pinned && slot("compact-video", tile(pinned, true))}
+      {chat && pinned && slot("chat-video", tile(pinned, "slot"))}
+      {!desktop && !chat && pinned && slot("compact-video", tile(pinned, "slot"))}
       {tilesTarget && createPortal(
         <>
-          {pinned && tile(pinned)}
-          {all.filter(p => p !== pinned).map(p => tile(p))}
+          <div className="grid grid-cols-2 gap-2 px-3 py-2.5">
+            {pinned && tile(pinned, "featured")}
+            {all.filter(p => p !== pinned).map(p => tile(p))}
+          </div>
           {remaining.length > 0 && (
             <RoomMembers people={remaining} self={s.self} owner={s.owner} />
           )}
