@@ -49,6 +49,27 @@ import "stream-chat-react/css/index.css";
 const slot = (id, children) =>
   createPortal(children, document.getElementById(id));
 const Empty = () => null;
+const ChatSkeleton = () => (
+  <div aria-busy="true" className="flex min-h-0 flex-1 flex-col px-3.5 py-3">
+    <span role="status" className="sr-only">Connecting to chat…</span>
+    <div aria-hidden="true" className="space-y-3.5">
+      <div className="space-y-1.5">
+        <div className="h-2.5 w-14 animate-pulse rounded-full bg-secondary motion-reduce:animate-none" />
+        <div className="h-9 w-3/5 animate-pulse rounded-xl rounded-bl-sm bg-secondary motion-reduce:animate-none" />
+      </div>
+      <div className="ml-auto h-11 w-1/2 animate-pulse rounded-xl rounded-br-sm bg-secondary motion-reduce:animate-none" />
+      <div className="space-y-1.5">
+        <div className="h-2.5 w-20 animate-pulse rounded-full bg-secondary motion-reduce:animate-none" />
+        <div className="h-14 w-4/5 animate-pulse rounded-xl rounded-bl-sm bg-secondary motion-reduce:animate-none" />
+      </div>
+      <div className="ml-auto h-8 w-2/5 animate-pulse rounded-xl rounded-br-sm bg-secondary motion-reduce:animate-none" />
+    </div>
+    <div aria-hidden="true" className="mt-auto flex items-center gap-2 pt-3">
+      <div className="h-10 flex-1 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+      <div className="size-10 shrink-0 animate-pulse rounded-full bg-secondary motion-reduce:animate-none" />
+    </div>
+  </div>
+);
 class Boundary extends Component {
   state = {};
   static getDerivedStateFromError() {
@@ -99,7 +120,7 @@ export default function Communication(props) {
   if (!auth) return (
     <>
       {slot("media", <small role="status">{auth === null ? "Media offline" : "Connecting…"}</small>)}
-      {slot("messages", <p>{auth === null ? "Chat unavailable" : "Connecting…"}</p>)}
+      {slot("messages", auth === null ? <p>Chat unavailable</p> : <ChatSkeleton />)}
     </>
   );
   return (
@@ -200,7 +221,7 @@ function Messages({ auth, chat, closingChat, count, notify }) {
         </WorkspaceNavigationProvider>
       </Chat>
     ) : (
-      <p>{channel === null ? "Chat unavailable" : "Connecting…"}</p>
+      channel === null ? <p>Chat unavailable</p> : <ChatSkeleton />
     ),
   );
 }
