@@ -95,6 +95,16 @@ async function requestAccess(token, signal) {
   }
 }
 
+// Disabled mic/camera placeholders while media connects, so the footer
+// dock keeps its shape instead of showing raw status text.
+const MediaPlaceholder = ({ label }) => (
+  <>
+    <span role="status" className="sr-only">{label}</span>
+    <Button variant="workspace" disabled title="Microphone" aria-label="Microphone"><MicOff /><span>Mic</span></Button>
+    <Button variant="workspace" disabled title="Camera" aria-label="Camera"><VideoOff /><span>Camera</span></Button>
+  </>
+);
+
 export default function Communication(props) {
   const [auth, set] = useState();
   useEffect(() => {
@@ -119,7 +129,7 @@ export default function Communication(props) {
   }, [props.token]);
   if (!auth) return (
     <>
-      {slot("media", <small role="status">{auth === null ? "Media offline" : "Connecting…"}</small>)}
+      {slot("media", <MediaPlaceholder label={auth === null ? "Media offline" : "Connecting to media…"} />)}
       {slot("messages", auth === null ? <p>Chat unavailable</p> : <ChatSkeleton />)}
     </>
   );
@@ -129,7 +139,7 @@ export default function Communication(props) {
         {auth.chat ? <Messages {...props} auth={auth} /> : slot("messages", <p>Chat unavailable</p>)}
       </Boundary>
       <Boundary id="media">
-        {auth.video ? <Meeting {...props} auth={auth} /> : slot("media", <small>Media offline</small>)}
+        {auth.video ? <Meeting {...props} auth={auth} /> : slot("media", <MediaPlaceholder label="Media offline" />)}
       </Boundary>
     </>
   );
@@ -255,7 +265,7 @@ function Meeting({ auth, notify, ...props }) {
         .finally(() => client.disconnectUser());
     };
   }, [auth, notify]);
-  if (!session) return slot("media", <small role="status">{session === null ? "Media offline" : "Connecting…"}</small>);
+  if (!session) return slot("media", <MediaPlaceholder label={session === null ? "Media offline" : "Connecting to media…"} />);
   return (
     <StreamVideo client={session.client}>
       <StreamCall call={session.call}>
@@ -344,7 +354,7 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
       {slot(
         "media",
         <>
-          {status !== "joined" && <small role="status">{status}</small>}
+          {status !== "joined" && <span role="status" className="sr-only">{status}</span>}
           <Button
             variant="workspace"
             disabled={status !== "joined"}
