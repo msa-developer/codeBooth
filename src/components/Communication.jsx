@@ -208,7 +208,7 @@ function Meeting({ auth, notify, ...props }) {
   const [session, set] = useState();
   useEffect(() => {
     let active = true;
-    const client = new StreamVideoClient({
+    const client = StreamVideoClient.getOrCreateInstance({
       apiKey: auth.key,
       user: auth.user,
       tokenProvider: auth.provider(),
