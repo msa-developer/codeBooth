@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
+import { sql } from "drizzle-orm";
+import { getDb } from "./db.server.js";
 import {
   applyMessage, publishView, connectMember, disconnectMember, renewMember, roomEvents, roomSnapshot,
 } from "./activeRooms.js";
@@ -11,7 +13,7 @@ let listener;
 const roomSockets = new Map();
 
 // Share one direct PostgreSQL connection across the sockets in this instance.
-function subscribe(roomId, receive, lost) {
+function ensureListener() {
   if (!listener) {
     const connectionString = process.env.DATABASE_URL_UNPOOLED;
     if (!connectionString || new URL(connectionString).hostname.includes("-pooler")) {
@@ -43,7 +45,18 @@ function subscribe(roomId, receive, lost) {
     current.ready = client.connect().then(() => client.query("LISTEN " + roomEvents));
     void current.ready.catch(onLoss);
   }
-  const current = listener;
+  return listener;
+}
+
+// Connect the LISTEN client and one pooled connection at startup, so the
+// first room does not pay connection establishment + compute wake-up.
+export function warmCollaboration() {
+  try { ensureListener(); } catch { return; }
+  void getDb().execute(sql`select 1`).catch(() => {});
+}
+
+function subscribe(roomId, receive, lost) {
+  const current = ensureListener();
   const sub = { roomId, receive, lost };
   current.subscribers.add(sub);
   return {

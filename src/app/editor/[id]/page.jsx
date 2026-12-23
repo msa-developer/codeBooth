@@ -80,6 +80,14 @@ export default function Workspace() {
   const chatToggle = useRef(null);
   const chatClose = useRef(null);
 
+  // Load Monaco while the room snapshot is still arriving, not after it.
+  useEffect(() => {
+    import("@monaco-editor/react").then(({ loader }) => {
+      loader.config({ paths: { vs: "/monaco/vs" } });
+      return loader.init();
+    }).catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     if (chat) chatClose.current?.focus({ preventScroll: true });
     if (!closingChat) return;

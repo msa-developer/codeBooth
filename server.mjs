@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import next from "next";
 import { WebSocketServer } from "ws";
-import { maxPayload, openCollaboration } from "./src/services/collaboration.js";
+import { maxPayload, openCollaboration, warmCollaboration } from "./src/services/collaboration.js";
 import { sameOrigin } from "./src/services/roomHttp.js";
 import { sweepRooms } from "./src/services/activeRooms.js";
 
@@ -40,4 +40,5 @@ const roomSweep = setInterval(async () => {
 }, 60000);
 roomSweep.unref();
 server.on("close", () => clearInterval(roomSweep));
+warmCollaboration();
 server.listen(port, () => console.log("Sync listening on", port));

@@ -12,6 +12,9 @@ export function getDb() {
       connectionString: DATABASE_URL,
       max: 8,
       connectionTimeoutMillis: 5000,
+      // Default 10s idle timeout forces a fresh cross-region TLS connection
+      // on most joins; keep pooled connections open.
+      idleTimeoutMillis: 0,
     });
     pool.on("error", () => console.error("Idle database connection failed"));
     if (process.env.VERCEL) attachDatabasePool(pool);
