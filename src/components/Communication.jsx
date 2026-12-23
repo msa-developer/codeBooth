@@ -39,9 +39,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { post } from "@/services/useRoom";
 import "@stream-io/video-react-sdk/dist/css/styles.css";
@@ -395,24 +398,22 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
                   className="my-1.5 flex max-w-65 flex-col items-start gap-1.25 text-inherit leading-normal font-normal"
                 >
                   {label}
-                  <NativeSelect
-                    className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
+                  <Select
                     disabled={!state.devices.length}
-                    value={state.selectedDevice || ""}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      attempt(() => manager.select(id));
-                    }}
+                    value={state.selectedDevice || undefined}
+                    onValueChange={(id) => attempt(() => manager.select(id))}
                   >
-                    <NativeSelectOption value="" disabled>
-                      Default
-                    </NativeSelectOption>
-                    {state.devices.map((d, i) => (
-                      <NativeSelectOption key={i} value={d.deviceId}>
-                        {d.label || label + " " + (i + 1)}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                    <SelectTrigger aria-label={label} className="w-full border-transparent bg-secondary text-workspace shadow-none dark:bg-secondary">
+                      <SelectValue placeholder="Default" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {state.devices.map((d, i) => (
+                        <SelectItem key={i} value={d.deviceId}>
+                          {d.label || label + " " + (i + 1)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </Label>
               ))}
             </Card>

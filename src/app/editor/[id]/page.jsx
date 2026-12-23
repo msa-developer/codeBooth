@@ -6,9 +6,12 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -268,19 +271,25 @@ export default function Workspace() {
         <main inert={chat && !desktop} className="flex min-w-0 flex-1 flex-col">
           <div id="compact-video" className="shrink-0 room:hidden" />
           <div className={bar}>
-            <NativeSelect
-              className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
-              aria-label="Language"
-              disabled={!mine || !online || leaving}
+            <Select
               value={s.language}
-              onChange={(e) => edit(s.code, e.target.value)}
+              onValueChange={(language) => edit(s.code, language)}
+              disabled={!mine || !online || leaving}
             >
-              {LANGUAGES.map((l) => (
-                <NativeSelectOption key={l.id} value={l.id}>
-                  {l.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                aria-label="Language"
+                className="h-9! w-36 border-transparent bg-secondary font-medium text-workspace shadow-none focus-visible:ring-0 dark:bg-secondary"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LANGUAGES.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {l.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               size="lg"
               className="rounded-md px-4 aria-busy:opacity-100"
