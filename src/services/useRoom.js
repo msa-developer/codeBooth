@@ -63,6 +63,19 @@ export function useRoom(roomId, notify) {
             viewRef.current?.(data.view);
           return;
         }
+        if (data.live) {
+          const s = current.state;
+          if (s && s.owner !== s.self && s.owner === data.from &&
+            s.epoch === data.live.epoch &&
+            typeof data.live.code === "string" && data.live.code.length <= 100000 &&
+            ["javascript", "python", "cpp", "java"].includes(data.live.language)) {
+            current.live = { owner: data.from, epoch: data.live.epoch,
+              code: data.live.code, language: data.live.language };
+            if (s.code !== data.live.code || s.language !== data.live.language)
+              set(current.state = { ...s, code: data.live.code, language: data.live.language });
+          }
+          return;
+        }
         if (data.emoji) return notify(data.by + "  " + data.emoji);
         clearTimeout(handshake);
         if (!hasSnapshot) sessionStorage.removeItem("creatingRoom");
@@ -135,6 +148,7 @@ export function useRoom(roomId, notify) {
       set({ ...s });
       return;
     }
+    send("live", { code, language });
     queueEdit(c, code, language, send);
     set(c.state);
   }

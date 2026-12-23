@@ -7,6 +7,8 @@ import {
 export const maxPayload = 650000;
 
 let listener;
+// Sockets in this process per room, for instant live-edit relay before the DB write.
+const roomSockets = new Map();
 
 // Share one direct PostgreSQL connection across the sockets in this instance.
 function subscribe(roomId, receive, lost) {
@@ -57,7 +59,7 @@ function subscribe(roomId, receive, lost) {
 
 export function openCollaboration(ws) {
   const connectionId = randomUUID();
-  let token, session, subscription, heartbeat, typingTimer;
+  let token, session, subscription, heartbeat, typingTimer, socketEntry;
   let queue = Promise.resolve();
   let queuedRefresh = false;
   let pendingMessages = 0;
@@ -147,13 +149,38 @@ export function openCollaboration(ws) {
     clearTimeout(typingTimer);
     clearInterval(heartbeat);
     clearTimeout(viewTimer);
+    if (socketEntry) {
+      const peers = roomSockets.get(socketEntry.roomId);
+      peers?.delete(socketEntry);
+      if (!peers?.size) roomSockets.delete(socketEntry.roomId);
+    }
     subscription?.stop();
     // Wait for an in-flight handshake before clearing the lease.
     // If renewal races with disconnect, its connection ID must still match.
     void queue.then(() => token && disconnectMember(token, connectionId)).catch(() => {});
   });
+  // Relay live edits straight to peers in this process; persistence stays on the queue below.
+  function relayLive(message) {
+    if (!session || typeof message.code !== "string" || message.code.length > 100000 ||
+      message.code.includes("\0") || !Number.isInteger(message.epoch) ||
+      !["javascript", "python", "cpp", "java"].includes(message.language)) return;
+    const payload = JSON.stringify({
+      live: { code: message.code, language: message.language, epoch: message.epoch },
+      from: session.memberId,
+    });
+    for (const peer of roomSockets.get(session.roomId) ?? [])
+      if (peer.ws !== ws && peer.ws.readyState === 1) peer.ws.send(payload);
+  }
+
   ws.on("message", (raw) => {
     if (++pendingMessages > 128) return ws.close(1008);
+    let peek;
+    try { peek = JSON.parse(raw.toString()); } catch {}
+    if (peek?.type === "live") {
+      pendingMessages--;
+      relayLive(peek);
+      return;
+    }
     enqueue(async () => {
       pendingMessages--;
       if (!token) {
@@ -162,6 +189,9 @@ export function openCollaboration(ws) {
         session = await connectMember(token, connectionId);
         if (!session) return ws.close(4001);
         if (ws.readyState !== 1) return;
+        socketEntry = { ws, roomId: session.roomId, memberId: session.memberId };
+        if (!roomSockets.has(session.roomId)) roomSockets.set(session.roomId, new Set());
+        roomSockets.get(session.roomId).add(socketEntry);
         heartbeat = setInterval(beat, 10000);
         subscription = subscribe(session.roomId, (event) => {
           if (event.view) {

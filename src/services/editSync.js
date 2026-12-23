@@ -13,6 +13,7 @@ export function disconnect(room) {
   // A failed reconnect can close again before receiving any snapshot.
   if (room.state && room.state.revision > room.ack) room.draft = room.state;
   room.state = null;
+  room.live = undefined;
 }
 
 export function applySnapshot(room, data, send) {
@@ -23,6 +24,16 @@ export function applySnapshot(room, data, send) {
   room.state = data;
   const accepted = data.revision === ack + 1 &&
     data.code === inFlight?.code && data.language === inFlight?.language;
+  // Ephemeral live edits arrive before persistence; keep the newest one
+  // over older snapshots until the snapshot catches up or control changes.
+  if (room.live) {
+    const { live } = room;
+    if (data.rejected || data.owner === data.self || data.epoch !== live.epoch ||
+      data.owner !== live.owner ||
+      (data.code === live.code && data.language === live.language))
+      room.live = undefined;
+    else Object.assign(data, { code: live.code, language: live.language });
+  }
   if (
     data.rejected || last?.self !== data.self || last.epoch !== data.epoch ||
     data.owner !== data.self || last.revision <= data.revision ||
