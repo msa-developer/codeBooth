@@ -223,7 +223,7 @@ function defineDarkTheme(monaco) {
     colors: {
       "editor.background": token("card"),
       "editor.foreground": token("foreground"),
-      "editor.lineHighlightBackground": token("secondary"),
+      "editor.lineHighlightBackground": token("background"),
       "editorLineNumber.foreground": token("muted-foreground"),
       "editorLineNumber.activeForeground": token("foreground"),
       "editorCursor.foreground": token("link"),

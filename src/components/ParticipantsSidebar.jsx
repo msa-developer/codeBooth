@@ -117,7 +117,7 @@ function ParticipantsSidebar({ collapsed, toggle, toggleRef, ...roster }) {
       aria-label="Participants sidebar"
       className={cn(
         "hidden shrink-0 flex-col overflow-hidden border-l bg-background motion-safe:transition-[width] motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] room:flex",
-        collapsed ? "w-16" : "w-[24%]",
+        collapsed ? "w-16" : "w-[min(24%,20rem)]",
       )}
     >
       <div className={header}>

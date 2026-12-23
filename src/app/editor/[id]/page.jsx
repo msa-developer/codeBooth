@@ -36,7 +36,7 @@ import { roomLoadingMessage } from "@/services/roomStatus";
 import { useRoom } from "@/services/useRoom";
 const roomViewport = "(min-width: 50.0625rem)";
 const frame =
-  "flex h-dvh flex-col overflow-hidden bg-card text-sm leading-normal text-foreground";
+  "flex h-dvh flex-col overflow-hidden bg-background text-sm leading-normal text-foreground";
 const bar =
   "flex h-13.5 shrink-0 items-center justify-between gap-0.75 border-b px-1.75 font-semibold room:gap-2.5 room:px-3.5";
 const chrome =
@@ -245,7 +245,7 @@ export default function Workspace() {
           className={cn(
             "ml-auto text-[smaller] whitespace-nowrap text-muted-foreground",
             online &&
-              "before:mr-1.5 before:inline-block before:size-2 before:rounded-full before:bg-connected",
+              "before:mr-1.5 before:inline-block before:size-2 before:rounded-full before:bg-connected before:animate-pulse",
           )}
         >
           {online ? "Connected" : "Reconnecting…"}
@@ -283,8 +283,9 @@ export default function Workspace() {
             </NativeSelect>
             <Button
               size="lg"
-              className="w-17 rounded-md px-1.5 aria-busy:opacity-100"
+              className="rounded-md px-4 aria-busy:opacity-100"
               aria-label="Run"
+              title="Run (Ctrl/⌘ + Enter)"
               aria-busy={running}
               disabled={!online || !s.code.trim() || running}
               onClick={run}
@@ -293,8 +294,9 @@ export default function Workspace() {
                 <Spinner className="size-4" />
               ) : (
                 <>
-                  <Play aria-hidden="true" />
+                  <Play aria-hidden="true" className="fill-current" />
                   Run
+                  <span aria-hidden="true" className="hidden font-mono text-[11px] opacity-60 lg:inline">⌘↵</span>
                 </>
               )}
             </Button>
@@ -310,11 +312,13 @@ export default function Workspace() {
               run={run}
             />
           </section>
-          <div className="flex min-h-11 items-center gap-2.5 border-t bg-background px-4 py-1.5 text-workspace [&_svg]:size-4.25 [&_svg]:shrink-0 [&_svg]:text-link">
-            <CodeXml />
+          <div className="flex min-h-11 items-center gap-2.5 border-t bg-background px-4 py-1.5 text-workspace [&_svg]:shrink-0 [&_svg]:text-link">
+            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-secondary [&_svg]:size-3.5">
+              <CodeXml />
+            </span>
             {mine
               ? "You have control"
-              : owner.name + (s.typing ? " is typing…" : " is editing")}
+              : <><b className="font-semibold text-foreground">{owner.name}</b>{s.typing ? " is typing…" : " is editing"}</>}
             {!mine && (
               <Button
                 variant="workspace"
@@ -349,8 +353,11 @@ export default function Workspace() {
             <b className="flex items-center gap-2.5 [&_svg]:size-4.25 [&_svg]:shrink-0">
               <Terminal />
               Output
+              <span className="ml-auto font-mono text-[11px] font-normal tracking-wide text-muted-foreground uppercase">
+                {syncing ? "Syncing" : running ? "Running" : s.output ? "Done" : "Idle"}
+              </span>
             </b>
-            <pre role="status" className="mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap">
+            <pre role="status" className={cn("mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap", !syncing && !s.output && "text-muted-foreground")}>
               {syncing ? "Synchronizing code…" : s.output || "Run code to see output here."}
             </pre>
           </Card>
@@ -370,10 +377,10 @@ export default function Workspace() {
           inert={!chat}
           className={cn(
             "absolute inset-y-0 right-0 z-10 w-full shrink-0 overflow-clip room:static room:z-auto",
-            "motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:max-room:transition-[translate]",
+            "motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:transition-[width,translate]",
             chat
-              ? "room:w-[24%] motion-safe:max-room:duration-250"
-              : "max-room:translate-x-full room:w-0 motion-safe:max-room:duration-180",
+              ? "room:w-[24%] motion-safe:duration-250"
+              : "max-room:translate-x-full room:w-0 motion-safe:duration-180",
           )}
         >
           <Card className="h-full w-full gap-0 rounded-none bg-background py-0 ring-0 [--card-spacing:0px] room:border-l">
@@ -426,9 +433,10 @@ export default function Workspace() {
       <footer
         className={cn(
           chrome,
-          "relative min-h-13.5 justify-center border-t room:min-h-16.25 [&_[data-slot=button]]:size-11 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:px-0 max-room:[&_[data-slot=button]]:size-room-control [&_[data-slot=button]>span]:sr-only",
+          "relative min-h-13.5 justify-center bg-transparent room:min-h-16.25 [&_[data-slot=button]]:size-11 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:px-0 max-room:[&_[data-slot=button]]:size-room-control [&_[data-slot=button]>span]:sr-only",
         )}
       >
+        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-1 overflow-x-auto rounded-full border bg-card px-2 py-1.5 shadow-panel [scrollbar-width:none] room:gap-2">
         <Sheet open={participantsOpen} onOpenChange={changeParticipants}>
           <SheetTrigger asChild>
             <Button
@@ -490,6 +498,7 @@ export default function Workspace() {
           <span>Chat</span>
           {unread || ""}
         </Button>
+        </div>
       </footer>
       {!leaving && <Communication
         key={s.self}

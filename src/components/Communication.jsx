@@ -269,7 +269,7 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
       className={cn(
         "relative grid place-items-center gap-0 overflow-hidden rounded-lg border-2 border-transparent bg-secondary p-0 ring-0 [&_video]:object-cover!",
         variant === "slot" && "h-[min(16dvh,8rem)]",
-        variant === "featured" && "col-span-2 aspect-video",
+        variant === "featured" && (hasVideo(p) ? "col-span-2 aspect-video" : "col-span-2 h-28"),
         variant === "grid" && "aspect-[4/3]",
         p.isSpeaking && "border-link",
       )}
