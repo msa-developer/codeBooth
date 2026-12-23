@@ -282,7 +282,7 @@ export default function Workspace() {
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent position="popper" align="start" sideOffset={6}>
                 {LANGUAGES.map((l) => (
                   <SelectItem key={l.id} value={l.id}>
                     {l.label}

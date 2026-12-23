@@ -406,7 +406,7 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
                     <SelectTrigger aria-label={label} className="w-full border-transparent bg-secondary text-workspace shadow-none dark:bg-secondary">
                       <SelectValue placeholder="Default" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start" sideOffset={4}>
                       {state.devices.map((d, i) => (
                         <SelectItem key={i} value={d.deviceId}>
                           {d.label || label + " " + (i + 1)}
