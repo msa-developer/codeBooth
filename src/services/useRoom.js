@@ -59,8 +59,16 @@ export function useRoom(roomId, notify) {
         if (done) return;
         const data = JSON.parse(e.data);
         if (data.view) {
-          if (current.state?.owner === data.owner && current.state.epoch === data.view.epoch)
+          const viewSeq = data.view.seq;
+          if (current.state?.owner === data.owner && current.state.epoch === data.view.epoch &&
+            (!Number.isInteger(viewSeq) || current.viewEpoch !== data.view.epoch ||
+              viewSeq > current.viewSeq)) {
+            if (Number.isInteger(viewSeq)) {
+              current.viewEpoch = data.view.epoch;
+              current.viewSeq = viewSeq;
+            }
             viewRef.current?.(data.view);
+          }
           return;
         }
         if (data.live) {

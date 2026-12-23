@@ -172,6 +172,23 @@ export function openCollaboration(ws) {
       if (peer.ws !== ws && peer.ws.readyState === 1) peer.ws.send(payload);
   }
 
+  // Relay cursor views straight to peers in this process; the DB publish in
+  // flushView remains as the cross-instance path. Peers dedupe by seq.
+  function relayView(message) {
+    if (!session) return;
+    const { epoch, anchor, cursor, top, seq } = message;
+    const position = (p) => Array.isArray(p) && p.length === 2 &&
+      p.every((n) => Number.isInteger(n) && n > 0 && n <= 100001);
+    if (!Number.isInteger(epoch) || epoch < 0 || epoch > 2147483647 ||
+      !Number.isInteger(seq) || seq < 0 || ![anchor, cursor, top].every(position)) return;
+    const payload = JSON.stringify({
+      owner: session.memberId,
+      view: { epoch, anchor, cursor, top, seq },
+    });
+    for (const peer of roomSockets.get(session.roomId) ?? [])
+      if (peer.ws !== ws && peer.ws.readyState === 1) peer.ws.send(payload);
+  }
+
   ws.on("message", (raw) => {
     if (++pendingMessages > 128) return ws.close(1008);
     let peek;
@@ -179,6 +196,15 @@ export function openCollaboration(ws) {
     if (peek?.type === "live") {
       pendingMessages--;
       relayLive(peek);
+      return;
+    }
+    if (peek?.type === "view") {
+      pendingMessages--;
+      relayView(peek);
+      if (session) {
+        pendingView = peek;
+        viewTimer ??= setTimeout(flushView, 0);
+      }
       return;
     }
     enqueue(async () => {
@@ -212,11 +238,6 @@ export function openCollaboration(ws) {
         return;
       }
       if (!message || typeof message !== "object") return;
-      if (message.type === "view") {
-        pendingView = message;
-        viewTimer ??= setTimeout(flushView, 0);
-        return;
-      }
       const applied = await applyMessage(token, connectionId, message);
       if (applied !== true) await refresh(true);
     });

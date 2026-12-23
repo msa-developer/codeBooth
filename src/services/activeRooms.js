@@ -259,12 +259,13 @@ export async function runRoom(request, execute) {
 // Presence is transient. Check the lease and ownership in the same statement
 // as NOTIFY, without locking or updating the room on cursor movements.
 export async function publishView(token, connectionId, message) {
-  const { epoch, anchor, cursor, top } = message;
+  const { epoch, anchor, cursor, top, seq } = message;
   const position = (p) => Array.isArray(p) && p.length === 2 &&
     p.every((n) => Number.isInteger(n) && n > 0 && n <= 100001);
   if (!Number.isInteger(epoch) || epoch < 0 || epoch > 2147483647 ||
       ![anchor, cursor, top].every(position)) return;
-  const view = JSON.stringify({ epoch, anchor, cursor, top });
+  const view = JSON.stringify({ epoch, anchor, cursor, top,
+    ...(Number.isInteger(seq) && seq >= 0 ? { seq } : {}) });
   await getDb().execute(sql`
     SELECT pg_notify(${roomEvents}, json_build_object(
       'roomId', r.id, 'owner', m.id, 'view', ${view}::json
