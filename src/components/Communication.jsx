@@ -39,9 +39,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { post } from "@/services/useRoom";
 import "@stream-io/video-react-sdk/dist/css/styles.css";
@@ -49,6 +53,27 @@ import "stream-chat-react/css/index.css";
 const slot = (id, children) =>
   createPortal(children, document.getElementById(id));
 const Empty = () => null;
+const ChatSkeleton = () => (
+  <div aria-busy="true" className="flex min-h-0 flex-1 flex-col px-3.5 py-3">
+    <span role="status" className="sr-only">Connecting to chat…</span>
+    <div aria-hidden="true" className="space-y-3.5">
+      <div className="space-y-1.5">
+        <div className="h-2.5 w-14 animate-pulse rounded-full bg-secondary motion-reduce:animate-none" />
+        <div className="h-9 w-3/5 animate-pulse rounded-xl rounded-bl-sm bg-secondary motion-reduce:animate-none" />
+      </div>
+      <div className="ml-auto h-11 w-1/2 animate-pulse rounded-xl rounded-br-sm bg-secondary motion-reduce:animate-none" />
+      <div className="space-y-1.5">
+        <div className="h-2.5 w-20 animate-pulse rounded-full bg-secondary motion-reduce:animate-none" />
+        <div className="h-14 w-4/5 animate-pulse rounded-xl rounded-bl-sm bg-secondary motion-reduce:animate-none" />
+      </div>
+      <div className="ml-auto h-8 w-2/5 animate-pulse rounded-xl rounded-br-sm bg-secondary motion-reduce:animate-none" />
+    </div>
+    <div aria-hidden="true" className="mt-auto flex items-center gap-2 pt-3">
+      <div className="h-10 flex-1 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+      <div className="size-10 shrink-0 animate-pulse rounded-full bg-secondary motion-reduce:animate-none" />
+    </div>
+  </div>
+);
 class Boundary extends Component {
   state = {};
   static getDerivedStateFromError() {
@@ -74,6 +99,16 @@ async function requestAccess(token, signal) {
   }
 }
 
+// Disabled mic/camera placeholders while media connects, so the footer
+// dock keeps its shape instead of showing raw status text.
+const MediaPlaceholder = ({ label }) => (
+  <>
+    <span role="status" className="sr-only">{label}</span>
+    <Button variant="workspace" disabled title="Microphone" aria-label="Microphone"><MicOff /><span>Mic</span></Button>
+    <Button variant="workspace" disabled title="Camera" aria-label="Camera"><VideoOff /><span>Camera</span></Button>
+  </>
+);
+
 export default function Communication(props) {
   const [auth, set] = useState();
   useEffect(() => {
@@ -98,8 +133,8 @@ export default function Communication(props) {
   }, [props.token]);
   if (!auth) return (
     <>
-      {slot("media", <small role="status">{auth === null ? "Media offline" : "Connecting…"}</small>)}
-      {slot("messages", <p>{auth === null ? "Chat unavailable" : "Connecting…"}</p>)}
+      {slot("media", <MediaPlaceholder label={auth === null ? "Media offline" : "Connecting to media…"} />)}
+      {slot("messages", auth === null ? <p>Chat unavailable</p> : <ChatSkeleton />)}
     </>
   );
   return (
@@ -108,7 +143,7 @@ export default function Communication(props) {
         {auth.chat ? <Messages {...props} auth={auth} /> : slot("messages", <p>Chat unavailable</p>)}
       </Boundary>
       <Boundary id="media">
-        {auth.video ? <Meeting {...props} auth={auth} /> : slot("media", <small>Media offline</small>)}
+        {auth.video ? <Meeting {...props} auth={auth} /> : slot("media", <MediaPlaceholder label="Media offline" />)}
       </Boundary>
     </>
   );
@@ -200,7 +235,7 @@ function Messages({ auth, chat, closingChat, count, notify }) {
         </WorkspaceNavigationProvider>
       </Chat>
     ) : (
-      <p>{channel === null ? "Chat unavailable" : "Connecting…"}</p>
+      channel === null ? <p>Chat unavailable</p> : <ChatSkeleton />
     ),
   );
 }
@@ -208,7 +243,7 @@ function Meeting({ auth, notify, ...props }) {
   const [session, set] = useState();
   useEffect(() => {
     let active = true;
-    const client = new StreamVideoClient({
+    const client = StreamVideoClient.getOrCreateInstance({
       apiKey: auth.key,
       user: auth.user,
       tokenProvider: auth.provider(),
@@ -234,7 +269,7 @@ function Meeting({ auth, notify, ...props }) {
         .finally(() => client.disconnectUser());
     };
   }, [auth, notify]);
-  if (!session) return slot("media", <small role="status">{session === null ? "Media offline" : "Connecting…"}</small>);
+  if (!session) return slot("media", <MediaPlaceholder label={session === null ? "Media offline" : "Connecting to media…"} />);
   return (
     <StreamVideo client={session.client}>
       <StreamCall call={session.call}>
@@ -257,27 +292,28 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
     mic = useMicrophoneState(),
     speaker = useSpeakerState(),
     status = useCallCallingState();
-  const [settings, toggle] = useState(false);
   const [pin, setPin] = useState(null);
   const participants = new Map(all.map(p => [p.userId, p]));
   const pinned = participants.get(pin) || participants.get(s.owner);
   const remaining = s.people.filter(p => !participants.has(p.id));
   const raised = new Set(s.people.filter(p => p.hand).map(p => p.id));
-  const tile = (p, compact = false) => (
+  const tile = (p, variant = "grid") => (
     <Card
       key={p.sessionId}
       className={cn(
-        "relative mx-3 my-2 grid place-items-center gap-0 overflow-hidden rounded-xl border-2 border-transparent bg-secondary p-0 ring-0 [&_video]:object-cover!",
-        compact ? "h-[min(16dvh,8rem)]" : "aspect-video max-h-[27dvh] min-h-28",
+        "relative grid place-items-center gap-0 overflow-hidden rounded-lg border-2 border-transparent bg-secondary p-0 ring-0 [&_video]:object-cover!",
+        variant === "slot" && "h-[min(16dvh,8rem)]",
+        variant === "featured" && (hasVideo(p) ? "col-span-2 aspect-video" : "col-span-2 h-28"),
+        variant === "grid" && "aspect-[4/3]",
         p.isSpeaking && "border-link",
       )}
     >
       {hasVideo(p) ? (
         <div className="absolute inset-0"><ParticipantView participant={p} muteAudio /></div>
       ) : (
-        <Avatar size="lg"><AvatarFallback>{p.name?.charAt(0).toUpperCase()}</AvatarFallback></Avatar>
+        <Avatar size={variant === "grid" ? "default" : "lg"}><AvatarFallback>{p.name?.charAt(0).toUpperCase()}</AvatarFallback></Avatar>
       )}
-      <span className="absolute bottom-1 left-1 flex max-w-[80%] items-center gap-1 rounded-md bg-black/65 px-2 py-1 text-xs text-white [&_svg]:size-3.5 [&_svg]:shrink-0">
+      <span className="absolute bottom-1 left-1 flex max-w-[82%] items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-xs text-white [&_svg]:size-3.5 [&_svg]:shrink-0">
         {raised.has(p.userId) && <Hand aria-label="Hand raised" className="text-link" />}
         {p.userId === s.owner && <CodeXml aria-label="Has editing control" />}
         {hasAudio(p) ? <Mic /> : <MicOff />}
@@ -286,7 +322,7 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
       <Button
         variant="workspace"
         size="icon-sm"
-        className="absolute top-1 right-1 rounded-full"
+        className="absolute top-1 right-1 size-6 rounded-full opacity-60 hover:opacity-100"
         title={pin === p.userId ? "Follow current editor" : "Pin " + p.name}
         aria-pressed={pin === p.userId}
         onClick={() => setPin(pin === p.userId ? null : p.userId)}
@@ -304,12 +340,16 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
   return (
     <>
       <ParticipantsAudio participants={all.filter((p) => !p.isLocalParticipant)} />
-      {chat && pinned && slot("chat-video", tile(pinned, true))}
-      {!desktop && !chat && pinned && slot("compact-video", tile(pinned, true))}
+      {chat && pinned && slot("chat-video", tile(pinned, "slot"))}
+      {!desktop && !chat && pinned && slot("compact-video", tile(pinned, "slot"))}
       {tilesTarget && createPortal(
         <>
-          {pinned && tile(pinned)}
-          {all.filter(p => p !== pinned).map(p => tile(p))}
+          <div className="grid grid-cols-2 gap-2 px-3 py-2.5">
+            {pinned && tile(pinned, "featured")}
+            {all.filter(p => p !== pinned)
+              .sort((a, b) => Number(raised.has(b.userId)) - Number(raised.has(a.userId)))
+              .map(p => tile(p))}
+          </div>
           {remaining.length > 0 && (
             <RoomMembers people={remaining} self={s.self} owner={s.owner} />
           )}
@@ -319,7 +359,7 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
       {slot(
         "media",
         <>
-          {status !== "joined" && <small role="status">{status}</small>}
+          {status !== "joined" && <span role="status" className="sr-only">{status}</span>}
           <Button
             variant="workspace"
             disabled={status !== "joined"}
@@ -340,16 +380,13 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
             {cam.isEnabled ? <Video /> : <VideoOff />}
             <span>Camera</span>
           </Button>
-          <Button
-            variant="workspace"
-            title="More"
-            aria-expanded={settings}
-            onClick={() => toggle(!settings)}
-          >
-            <Ellipsis />
-          </Button>
-          {settings && (
-            <Card className="absolute bottom-full z-10 block rounded-xl border bg-card p-3.5 shadow-panel ring-0 max-room:left-[10%]">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="workspace" title="More" aria-label="More settings">
+                <Ellipsis />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent side="top" align="center" sideOffset={10} className="w-72 bg-card p-3.5 shadow-panel duration-150">
               {[
                 ["Microphone", mic, call.microphone],
                 ["Camera", cam, call.camera],
@@ -360,28 +397,26 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
                   className="my-1.5 flex max-w-65 flex-col items-start gap-1.25 text-inherit leading-normal font-normal"
                 >
                   {label}
-                  <NativeSelect
-                    className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
+                  <Select
                     disabled={!state.devices.length}
-                    value={state.selectedDevice || ""}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      attempt(() => manager.select(id));
-                    }}
+                    value={state.selectedDevice || undefined}
+                    onValueChange={(id) => attempt(() => manager.select(id))}
                   >
-                    <NativeSelectOption value="" disabled>
-                      Default
-                    </NativeSelectOption>
-                    {state.devices.map((d, i) => (
-                      <NativeSelectOption key={i} value={d.deviceId}>
-                        {d.label || label + " " + (i + 1)}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                    <SelectTrigger aria-label={label} className="w-full border-transparent bg-secondary text-workspace shadow-none dark:bg-secondary">
+                      <SelectValue placeholder="Default" />
+                    </SelectTrigger>
+                    <SelectContent position="popper" align="start" sideOffset={4}>
+                      {state.devices.map((d, i) => (
+                        <SelectItem key={i} value={d.deviceId}>
+                          {d.label || label + " " + (i + 1)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </Label>
               ))}
-            </Card>
-          )}
+            </PopoverContent>
+          </Popover>
         </>,
       )}
     </>

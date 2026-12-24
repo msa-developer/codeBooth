@@ -118,3 +118,20 @@ test("leave drains queued edits before the request and a failed leave permits mo
   edit("abc");
   assert.equal(sent[2].revision, 5);
 });
+
+test("peer keeps live edit over older snapshot until catch-up or epoch change", () => {
+  const initial = { self: "b", owner: "a", epoch: 0, revision: 3, code: "", language: "javascript" };
+  const room = { state: initial, ack: 3, live: { owner: "a", epoch: 0, code: "ab", language: "javascript" } };
+  const send = () => {};
+  applySnapshot(room, { ...initial, revision: 4, code: "a" }, send);
+  assert.equal(room.state.code, "ab");
+  assert.ok(room.live);
+  applySnapshot(room, { ...initial, revision: 5, code: "ab" }, send);
+  assert.equal(room.state.code, "ab");
+  assert.equal(room.live, undefined);
+
+  room.live = { owner: "a", epoch: 0, code: "abc", language: "javascript" };
+  applySnapshot(room, { ...initial, epoch: 1, owner: "b", revision: 6, code: "server" }, send);
+  assert.equal(room.state.code, "server");
+  assert.equal(room.live, undefined);
+});

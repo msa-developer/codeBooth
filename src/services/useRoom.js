@@ -59,8 +59,29 @@ export function useRoom(roomId, notify) {
         if (done) return;
         const data = JSON.parse(e.data);
         if (data.view) {
-          if (current.state?.owner === data.owner && current.state.epoch === data.view.epoch)
+          const viewSeq = data.view.seq;
+          if (current.state?.owner === data.owner && current.state.epoch === data.view.epoch &&
+            (!Number.isInteger(viewSeq) || current.viewEpoch !== data.view.epoch ||
+              viewSeq > current.viewSeq)) {
+            if (Number.isInteger(viewSeq)) {
+              current.viewEpoch = data.view.epoch;
+              current.viewSeq = viewSeq;
+            }
             viewRef.current?.(data.view);
+          }
+          return;
+        }
+        if (data.live) {
+          const s = current.state;
+          if (s && s.owner !== s.self && s.owner === data.from &&
+            s.epoch === data.live.epoch &&
+            typeof data.live.code === "string" && data.live.code.length <= 100000 &&
+            ["javascript", "python", "cpp", "java"].includes(data.live.language)) {
+            current.live = { owner: data.from, epoch: data.live.epoch,
+              code: data.live.code, language: data.live.language };
+            if (s.code !== data.live.code || s.language !== data.live.language)
+              set(current.state = { ...s, code: data.live.code, language: data.live.language });
+          }
           return;
         }
         if (data.emoji) return notify(data.by + "  " + data.emoji);
@@ -135,6 +156,7 @@ export function useRoom(roomId, notify) {
       set({ ...s });
       return;
     }
+    send("live", { code, language });
     queueEdit(c, code, language, send);
     set(c.state);
   }

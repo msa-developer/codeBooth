@@ -4,11 +4,15 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -36,7 +40,7 @@ import { roomLoadingMessage } from "@/services/roomStatus";
 import { useRoom } from "@/services/useRoom";
 const roomViewport = "(min-width: 50.0625rem)";
 const frame =
-  "flex h-dvh flex-col overflow-hidden bg-card text-sm leading-normal text-foreground";
+  "flex h-dvh flex-col overflow-hidden bg-background text-sm leading-normal text-foreground";
 const bar =
   "flex h-13.5 shrink-0 items-center justify-between gap-0.75 border-b px-1.75 font-semibold room:gap-2.5 room:px-3.5";
 const chrome =
@@ -80,6 +84,14 @@ export default function Workspace() {
   const chatToggle = useRef(null);
   const chatClose = useRef(null);
 
+  // Load Monaco while the room snapshot is still arriving, not after it.
+  useEffect(() => {
+    import("@monaco-editor/react").then(({ loader }) => {
+      loader.config({ paths: { vs: "/monaco/vs" } });
+      return loader.init();
+    }).catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     if (chat) chatClose.current?.focus({ preventScroll: true });
     if (!closingChat) return;
@@ -91,7 +103,7 @@ export default function Workspace() {
   const participantsToggle = useRef(null);
   const copyTimer = useRef(null);
   const copyIcons = useRef(null);
-  const reactions = useRef(null);
+
   const copied = copiedId === id;
 
   useMotion(() => {
@@ -103,13 +115,6 @@ export default function Workspace() {
     gsap.fromTo(incoming, { opacity: 0, scale: 0.75 }, { opacity: 1, scale: 1, ...timing });
     gsap.fromTo(outgoing, { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.75, ...timing });
   }, { dependencies: [copied], revertOnUpdate: true });
-
-  useMotion(() => {
-    if (!reactions.current) return;
-    gsap.from(reactions.current, {
-      opacity: 0, scale: 0.95, duration: 0.18, ease: "power2.out", clearProps: "opacity,transform",
-    });
-  }, { dependencies: [emoji], revertOnUpdate: true });
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
@@ -237,7 +242,7 @@ export default function Workspace() {
           className={cn(
             "ml-auto text-[smaller] whitespace-nowrap text-muted-foreground",
             online &&
-              "before:mr-1.5 before:inline-block before:size-2 before:rounded-full before:bg-connected",
+              "before:mr-1.5 before:inline-block before:size-2 before:rounded-full before:bg-connected before:animate-pulse",
           )}
         >
           {online ? "Connected" : "Reconnecting…"}
@@ -260,23 +265,30 @@ export default function Workspace() {
         <main inert={chat && !desktop} className="flex min-w-0 flex-1 flex-col">
           <div id="compact-video" className="shrink-0 room:hidden" />
           <div className={bar}>
-            <NativeSelect
-              className="[&>select]:h-9 [&>select]:border-0 [&>select]:bg-secondary [&>select]:text-workspace [&>select]:font-medium"
-              aria-label="Language"
-              disabled={!mine || !online || leaving}
+            <Select
               value={s.language}
-              onChange={(e) => edit(s.code, e.target.value)}
+              onValueChange={(language) => edit(s.code, language)}
+              disabled={!mine || !online || leaving}
             >
-              {LANGUAGES.map((l) => (
-                <NativeSelectOption key={l.id} value={l.id}>
-                  {l.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                aria-label="Language"
+                className="h-9! w-36 border-transparent bg-secondary font-medium text-workspace shadow-none focus-visible:ring-0 dark:bg-secondary"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start" sideOffset={6}>
+                {LANGUAGES.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {l.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               size="lg"
-              className="w-17 rounded-md px-1.5 aria-busy:opacity-100"
+              className="rounded-md px-4 aria-busy:opacity-100"
               aria-label="Run"
+              title="Run (Ctrl/⌘ + Enter)"
               aria-busy={running}
               disabled={!online || !s.code.trim() || running}
               onClick={run}
@@ -285,8 +297,9 @@ export default function Workspace() {
                 <Spinner className="size-4" />
               ) : (
                 <>
-                  <Play aria-hidden="true" />
+                  <Play aria-hidden="true" className="fill-current" />
                   Run
+                  <span aria-hidden="true" className="hidden font-mono text-[11px] opacity-60 lg:inline">⌘↵</span>
                 </>
               )}
             </Button>
@@ -302,11 +315,13 @@ export default function Workspace() {
               run={run}
             />
           </section>
-          <div className="flex min-h-11 items-center gap-2.5 border-t bg-background px-4 py-1.5 text-workspace [&_svg]:size-4.25 [&_svg]:shrink-0 [&_svg]:text-link">
-            <CodeXml />
+          <div className="flex min-h-11 items-center gap-2.5 border-t bg-background px-4 py-1.5 text-workspace [&_svg]:shrink-0 [&_svg]:text-link">
+            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-secondary [&_svg]:size-3.5">
+              <CodeXml />
+            </span>
             {mine
               ? "You have control"
-              : owner.name + (s.typing ? " is typing…" : " is editing")}
+              : <><b className="font-semibold text-foreground">{owner.name}</b>{s.typing ? " is typing…" : " is editing"}</>}
             {!mine && (
               <Button
                 variant="workspace"
@@ -341,8 +356,11 @@ export default function Workspace() {
             <b className="flex items-center gap-2.5 [&_svg]:size-4.25 [&_svg]:shrink-0">
               <Terminal />
               Output
+              <span className="ml-auto font-mono text-[11px] font-normal tracking-wide text-muted-foreground uppercase">
+                {syncing ? "Syncing" : running ? "Running" : s.output ? "Done" : "Idle"}
+              </span>
             </b>
-            <pre role="status" className="mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap">
+            <pre role="status" className={cn("mt-2.5 font-mono text-workspace leading-[1.65] wrap-anywhere whitespace-pre-wrap", !syncing && !s.output && "text-muted-foreground")}>
               {syncing ? "Synchronizing code…" : s.output || "Run code to see output here."}
             </pre>
           </Card>
@@ -362,10 +380,10 @@ export default function Workspace() {
           inert={!chat}
           className={cn(
             "absolute inset-y-0 right-0 z-10 w-full shrink-0 overflow-clip room:static room:z-auto",
-            "motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:max-room:transition-[translate]",
+            "motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:transition-[width,translate]",
             chat
-              ? "room:w-[24%] motion-safe:max-room:duration-250"
-              : "max-room:translate-x-full room:w-0 motion-safe:max-room:duration-180",
+              ? "room:w-[24%] motion-safe:duration-250"
+              : "max-room:translate-x-full room:w-0 motion-safe:duration-180",
           )}
         >
           <Card className="h-full w-full gap-0 rounded-none bg-background py-0 ring-0 [--card-spacing:0px] room:border-l">
@@ -418,9 +436,10 @@ export default function Workspace() {
       <footer
         className={cn(
           chrome,
-          "relative min-h-13.5 justify-center border-t room:min-h-16.25 [&_[data-slot=button]]:size-11 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:px-0 max-room:[&_[data-slot=button]]:size-room-control [&_[data-slot=button]>span]:sr-only",
+          "relative min-h-13.5 justify-center bg-transparent room:min-h-16.25 [&_[data-slot=button]]:size-11 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:px-0 max-room:[&_[data-slot=button]]:size-room-control [&_[data-slot=button]>span]:sr-only",
         )}
       >
+        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-1 overflow-x-auto rounded-full border bg-card px-2 py-1.5 shadow-panel [scrollbar-width:none] room:gap-2">
         <Sheet open={participantsOpen} onOpenChange={changeParticipants}>
           <SheetTrigger asChild>
             <Button
@@ -450,25 +469,30 @@ export default function Workspace() {
           <Hand />
           <span>Hand</span>
         </Button>
-        <Button variant="workspace" title="React" onClick={() => pick(!emoji)}>
-          <Smile />
-        </Button>
-        {emoji && (
-          <Card ref={reactions} className="absolute bottom-full z-10 flex origin-bottom flex-row gap-1 rounded-xl border bg-card p-3.5 shadow-panel ring-0">
-            {["👍", "🎉", "❤️", "😂"].map((emoji) => (
-              <Button
-                variant="workspace"
-                key={emoji}
-                onClick={() => {
-                  send("emoji", { emoji });
-                  pick(false);
-                }}
-              >
-                {emoji}
-              </Button>
-            ))}
-          </Card>
-        )}
+        <Popover open={emoji} onOpenChange={pick}>
+          <PopoverTrigger asChild>
+            <Button variant="workspace" title="React" aria-label="React">
+              <Smile />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent side="top" align="center" sideOffset={10} className="w-auto bg-card p-2 shadow-panel duration-150">
+            <div className="flex flex-row gap-1">
+              {["👍", "🎉", "❤️", "😂"].map((e) => (
+                <Button
+                  variant="workspace"
+                  key={e}
+                  aria-label={`React with ${e}`}
+                  onClick={() => {
+                    send("emoji", { emoji: e });
+                    pick(false);
+                  }}
+                >
+                  {e}
+                </Button>
+              ))}
+            </div>
+          </PopoverContent>
+        </Popover>
         <Button
           variant="workspace"
           title="Chat"
@@ -482,6 +506,7 @@ export default function Workspace() {
           <span>Chat</span>
           {unread || ""}
         </Button>
+        </div>
       </footer>
       {!leaving && <Communication
         key={s.self}

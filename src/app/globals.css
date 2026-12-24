@@ -151,3 +151,28 @@
     color: var(--foreground);
   }
 }
+
+/* Radix popper open/close animation (shadcn animate-in/out utilities are not
+   generated in this codebase, so define the keyframes directly). */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes popper-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes popper-out {
+    from { opacity: 1; }
+    to { opacity: 0; transform: translateY(2px) scale(0.97); }
+  }
+  [data-slot="popover-content"],
+  [data-slot="select-content"] {
+    transform-origin: var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin));
+  }
+  [data-slot="popover-content"][data-state="open"],
+  [data-slot="select-content"][data-state="open"] {
+    animation: popper-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  [data-slot="popover-content"][data-state="closed"],
+  [data-slot="select-content"][data-state="closed"] {
+    animation: popper-out 100ms ease-in both;
+  }
+}

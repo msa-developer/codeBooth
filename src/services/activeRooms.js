@@ -101,13 +101,22 @@ const memberColumns = {
 };
 
 export async function connectMember(token, connectionId) {
-  return withMember(token, async (tx, room, member) => {
-    await tx.update(roomMembers).set({
-      connectionId, connectedUntil: connectionLease, expiresAt: sessionLease,
-    }).where(memberIs(member.id));
-    await update(tx, room);
-    return { roomId: room.id, memberId: member.id };
-  });
+  if (!uuid(token) || !uuid(connectionId)) return;
+  // Two statements instead of a locked transaction: claim the lease, then
+  // bump + notify the room in one CTE. Snapshot revalidates replaced/reconnecting.
+  const [member] = await getDb().update(roomMembers).set({
+    connectionId, connectedUntil: connectionLease, expiresAt: sessionLease,
+  }).where(and(eq(roomMembers.token, token), active))
+    .returning({ id: roomMembers.id, roomId: roomMembers.roomId });
+  if (!member) return;
+  await getDb().execute(sql`
+    WITH u AS (
+      UPDATE rooms SET version = ${rooms.version} + 1 WHERE id = ${member.roomId}
+      RETURNING id, version
+    )
+    SELECT pg_notify(${roomEvents}, json_build_object('roomId', u.id, 'version', u.version)::text) FROM u
+  `);
+  return { roomId: member.roomId, memberId: member.id };
 }
 
 export async function renewMember(token, connectionId) {
@@ -131,27 +140,35 @@ export async function disconnectMember(token, connectionId) {
 }
 
 export async function roomSnapshot({ roomId, memberId, connectionId }) {
-  return getDb().transaction(async (tx) => {
-    const [room] = await tx.select().from(rooms).where(roomIs(roomId));
-    if (!room) return;
-    const people = await tx.select({
-      id: roomMembers.id, name: roomMembers.name, hand: roomMembers.hand,
-      online: sql`coalesce(${connected}, false)`, connectionId: roomMembers.connectionId,
-      active: sql`${active}`,
-    }).from(roomMembers).where(roomMembersOf(roomId)).orderBy(asc(roomMembers.joinedAt));
-    const self = people.find((p) => p.id === memberId);
-    if (!self?.active) return;
-    if (self.connectionId && self.connectionId !== connectionId) return { replaced: true };
-    if (!self.online) return { reconnecting: true };
-    const { owner, epoch, revision, version, code, language } = room;
-    const running = !!room.runUntil && room.runUntil > Date.now();
-    return {
-      owner, epoch, revision, version, code, language, running, self: self.id,
-      output: !running && room.runId ? "Execution timed out." : room.output,
-      typing: !!room.typingUntil && room.typingUntil > Date.now(),
-      people: people.map(({ id, name, hand, online }) => ({ id, name, hand, online })),
-    };
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  // One statement instead of a repeatable-read transaction: same consistency
+  // for room + roster, one round-trip instead of BEGIN/select/select/COMMIT.
+  const result = await getDb().execute(sql`
+    SELECT r.owner, r.epoch, r.revision, r.version, r.code, r.language,
+      r.output, r.run_id AS "runId", r.run_until AS "runUntil",
+      r.typing_until AS "typingUntil",
+      COALESCE((SELECT json_agg(json_build_object(
+        'id', m.id, 'name', m.name, 'hand', m.hand,
+        'online', coalesce(m.connected_until > clock_timestamp(), false),
+        'connectionId', m.connection_id,
+        'active', m.expires_at > clock_timestamp()
+      ) ORDER BY m.joined_at) FROM room_members m WHERE m.room_id = r.id), '[]'::json) AS people
+    FROM rooms r WHERE r.id = ${roomId}
+  `);
+  const room = (result.rows ?? result)[0];
+  if (!room) return;
+  const people = room.people;
+  const self = people.find((p) => p.id === memberId);
+  if (!self?.active) return;
+  if (self.connectionId && self.connectionId !== connectionId) return { replaced: true };
+  if (!self.online) return { reconnecting: true };
+  const { owner, epoch, revision, version, code, language } = room;
+  const running = !!room.runUntil && room.runUntil > Date.now();
+  return {
+    owner, epoch, revision, version, code, language, running, self: self.id,
+    output: !running && room.runId ? "Execution timed out." : room.output,
+    typing: !!room.typingUntil && room.typingUntil > Date.now(),
+    people: people.map(({ id, name, hand, online }) => ({ id, name, hand, online })),
+  };
 }
 
 async function prune(tx, room, memberId) {
@@ -259,12 +276,13 @@ export async function runRoom(request, execute) {
 // Presence is transient. Check the lease and ownership in the same statement
 // as NOTIFY, without locking or updating the room on cursor movements.
 export async function publishView(token, connectionId, message) {
-  const { epoch, anchor, cursor, top } = message;
+  const { epoch, anchor, cursor, top, seq } = message;
   const position = (p) => Array.isArray(p) && p.length === 2 &&
     p.every((n) => Number.isInteger(n) && n > 0 && n <= 100001);
   if (!Number.isInteger(epoch) || epoch < 0 || epoch > 2147483647 ||
       ![anchor, cursor, top].every(position)) return;
-  const view = JSON.stringify({ epoch, anchor, cursor, top });
+  const view = JSON.stringify({ epoch, anchor, cursor, top,
+    ...(Number.isInteger(seq) && seq >= 0 ? { seq } : {}) });
   await getDb().execute(sql`
     SELECT pg_notify(${roomEvents}, json_build_object(
       'roomId', r.id, 'owner', m.id, 'view', ${view}::json

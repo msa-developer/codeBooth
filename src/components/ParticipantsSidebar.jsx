@@ -22,7 +22,7 @@ const countStyle =
 
 function Roster({ collapsed = false, tilesRef, ...roster }) {
   return (
-    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin]">
       <div ref={tilesRef} className="peer" hidden={collapsed} />
       <div className={collapsed ? undefined : "peer-[:not(:empty)]:hidden"}>
         <RoomMembers {...roster} collapsed={collapsed} />
@@ -32,9 +32,10 @@ function Roster({ collapsed = false, tilesRef, ...roster }) {
 }
 
 export function RoomMembers({ people, self, owner, collapsed = false }) {
+  const ordered = [...people].sort((a, b) => Number(b.hand) - Number(a.hand));
   return (
     <ul aria-label="Room members" className="space-y-0.5 px-3 py-2.5">
-      {people.map(({ id, name, online, hand }) => {
+      {ordered.map(({ id, name, online, hand }) => {
         const isSelf = id === self;
         let StatusIcon, status;
         if (!online) {
@@ -49,6 +50,7 @@ export function RoomMembers({ people, self, owner, collapsed = false }) {
         } else {
           status = "Online";
         }
+        if (online && hand && id === owner) status = "Hand raised, has editing control";
         return (
           <li
             key={id}
@@ -60,7 +62,7 @@ export function RoomMembers({ people, self, owner, collapsed = false }) {
                 <AvatarFallback className="border border-stage-border bg-stage text-xs font-medium">
                   {name.charAt(0).toUpperCase()}
                 </AvatarFallback>
-                {collapsed && (
+                {collapsed ? (
                   <span
                     className={cn(
                       "absolute -right-0.5 -bottom-0.5 grid size-3.5 place-items-center rounded-full border border-background bg-secondary text-muted-foreground",
@@ -73,6 +75,14 @@ export function RoomMembers({ people, self, owner, collapsed = false }) {
                       <span className="size-1.5 rounded-full bg-connected" />
                     )}
                   </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border border-background",
+                      online ? "bg-connected" : "bg-muted-foreground",
+                    )}
+                  />
                 )}
               </Avatar>
             </div>
@@ -94,6 +104,9 @@ export function RoomMembers({ people, self, owner, collapsed = false }) {
                   className={cn("ml-auto size-3.5 shrink-0", online ? "text-link" : "text-muted-foreground")}
                 />
               )}
+              {online && hand && id === owner && (
+                <CodeXml aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
             </span>
           </li>
         );
@@ -109,7 +122,7 @@ function ParticipantsSidebar({ collapsed, toggle, toggleRef, ...roster }) {
       aria-label="Participants sidebar"
       className={cn(
         "hidden shrink-0 flex-col overflow-hidden border-l bg-background motion-safe:transition-[width] motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] room:flex",
-        collapsed ? "w-16" : "w-[24%]",
+        collapsed ? "w-16" : "w-[min(24%,20rem)]",
       )}
     >
       <div className={header}>

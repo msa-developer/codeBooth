@@ -223,7 +223,7 @@ function defineDarkTheme(monaco) {
     colors: {
       "editor.background": token("card"),
       "editor.foreground": token("foreground"),
-      "editor.lineHighlightBackground": token("secondary"),
+      "editor.lineHighlightBackground": token("background"),
       "editorLineNumber.foreground": token("muted-foreground"),
       "editorLineNumber.activeForeground": token("foreground"),
       "editorCursor.foreground": token("link"),
@@ -241,12 +241,16 @@ function PresenterTracking({ editor, monaco, canEdit, send, viewRef }) {
   useEffect(() => {
     if (canEdit) {
       let timer;
+      // Wall-clock based so a reload/new session never reuses an older seq.
+      let seq = Date.now() * 1000;
       function broadcast() {
+        clearTimeout(timer);
         timer = undefined;
         const selection = editor.getSelection();
         const range = editor.getVisibleRanges()[0];
         if (!selection || !range) return;
         publish({
+          seq: seq++,
           anchor: [selection.selectionStartLineNumber, selection.selectionStartColumn],
           cursor: [selection.positionLineNumber, selection.positionColumn],
           top: [range.startLineNumber, range.startColumn],
@@ -256,7 +260,7 @@ function PresenterTracking({ editor, monaco, canEdit, send, viewRef }) {
         timer ??= setTimeout(broadcast, 100);
       }
       schedule();
-      const cursor = editor.onDidChangeCursorSelection(schedule);
+      const cursor = editor.onDidChangeCursorSelection(broadcast);
       const scroll = editor.onDidScrollChange(schedule);
       // New viewers need a sample even when the presenter is idle.
       const heartbeat = setInterval(schedule, 3000);
