@@ -45,6 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { post } from "@/services/useRoom";
 import "@stream-io/video-react-sdk/dist/css/styles.css";
@@ -291,7 +292,6 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
     mic = useMicrophoneState(),
     speaker = useSpeakerState(),
     status = useCallCallingState();
-  const [settings, toggle] = useState(false);
   const [pin, setPin] = useState(null);
   const participants = new Map(all.map(p => [p.userId, p]));
   const pinned = participants.get(pin) || participants.get(s.owner);
@@ -346,7 +346,9 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
         <>
           <div className="grid grid-cols-2 gap-2 px-3 py-2.5">
             {pinned && tile(pinned, "featured")}
-            {all.filter(p => p !== pinned).map(p => tile(p))}
+            {all.filter(p => p !== pinned)
+              .sort((a, b) => Number(raised.has(b.userId)) - Number(raised.has(a.userId)))
+              .map(p => tile(p))}
           </div>
           {remaining.length > 0 && (
             <RoomMembers people={remaining} self={s.self} owner={s.owner} />
@@ -378,16 +380,13 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
             {cam.isEnabled ? <Video /> : <VideoOff />}
             <span>Camera</span>
           </Button>
-          <Button
-            variant="workspace"
-            title="More"
-            aria-expanded={settings}
-            onClick={() => toggle(!settings)}
-          >
-            <Ellipsis />
-          </Button>
-          {settings && (
-            <Card className="absolute bottom-full z-10 block rounded-xl border bg-card p-3.5 shadow-panel ring-0 max-room:left-[10%]">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="workspace" title="More" aria-label="More settings">
+                <Ellipsis />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent side="top" align="center" sideOffset={10} className="w-72 bg-card p-3.5 shadow-panel duration-150">
               {[
                 ["Microphone", mic, call.microphone],
                 ["Camera", cam, call.camera],
@@ -416,8 +415,8 @@ function Controls({ s, notify, call, tilesTarget, desktop, chat }) {
                   </Select>
                 </Label>
               ))}
-            </Card>
-          )}
+            </PopoverContent>
+          </Popover>
         </>,
       )}
     </>

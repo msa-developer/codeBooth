@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -102,7 +103,7 @@ export default function Workspace() {
   const participantsToggle = useRef(null);
   const copyTimer = useRef(null);
   const copyIcons = useRef(null);
-  const reactions = useRef(null);
+
   const copied = copiedId === id;
 
   useMotion(() => {
@@ -114,13 +115,6 @@ export default function Workspace() {
     gsap.fromTo(incoming, { opacity: 0, scale: 0.75 }, { opacity: 1, scale: 1, ...timing });
     gsap.fromTo(outgoing, { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.75, ...timing });
   }, { dependencies: [copied], revertOnUpdate: true });
-
-  useMotion(() => {
-    if (!reactions.current) return;
-    gsap.from(reactions.current, {
-      opacity: 0, scale: 0.95, duration: 0.18, ease: "power2.out", clearProps: "opacity,transform",
-    });
-  }, { dependencies: [emoji], revertOnUpdate: true });
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
@@ -475,25 +469,30 @@ export default function Workspace() {
           <Hand />
           <span>Hand</span>
         </Button>
-        <Button variant="workspace" title="React" onClick={() => pick(!emoji)}>
-          <Smile />
-        </Button>
-        {emoji && (
-          <Card ref={reactions} className="absolute bottom-full z-10 flex origin-bottom flex-row gap-1 rounded-xl border bg-card p-3.5 shadow-panel ring-0">
-            {["👍", "🎉", "❤️", "😂"].map((emoji) => (
-              <Button
-                variant="workspace"
-                key={emoji}
-                onClick={() => {
-                  send("emoji", { emoji });
-                  pick(false);
-                }}
-              >
-                {emoji}
-              </Button>
-            ))}
-          </Card>
-        )}
+        <Popover open={emoji} onOpenChange={pick}>
+          <PopoverTrigger asChild>
+            <Button variant="workspace" title="React" aria-label="React">
+              <Smile />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent side="top" align="center" sideOffset={10} className="w-auto bg-card p-2 shadow-panel duration-150">
+            <div className="flex flex-row gap-1">
+              {["👍", "🎉", "❤️", "😂"].map((e) => (
+                <Button
+                  variant="workspace"
+                  key={e}
+                  aria-label={`React with ${e}`}
+                  onClick={() => {
+                    send("emoji", { emoji: e });
+                    pick(false);
+                  }}
+                >
+                  {e}
+                </Button>
+              ))}
+            </div>
+          </PopoverContent>
+        </Popover>
         <Button
           variant="workspace"
           title="Chat"

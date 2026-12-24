@@ -32,9 +32,10 @@ function Roster({ collapsed = false, tilesRef, ...roster }) {
 }
 
 export function RoomMembers({ people, self, owner, collapsed = false }) {
+  const ordered = [...people].sort((a, b) => Number(b.hand) - Number(a.hand));
   return (
     <ul aria-label="Room members" className="space-y-0.5 px-3 py-2.5">
-      {people.map(({ id, name, online, hand }) => {
+      {ordered.map(({ id, name, online, hand }) => {
         const isSelf = id === self;
         let StatusIcon, status;
         if (!online) {
@@ -49,6 +50,7 @@ export function RoomMembers({ people, self, owner, collapsed = false }) {
         } else {
           status = "Online";
         }
+        if (online && hand && id === owner) status = "Hand raised, has editing control";
         return (
           <li
             key={id}
@@ -101,6 +103,9 @@ export function RoomMembers({ people, self, owner, collapsed = false }) {
                   aria-hidden="true"
                   className={cn("ml-auto size-3.5 shrink-0", online ? "text-link" : "text-muted-foreground")}
                 />
+              )}
+              {online && hand && id === owner && (
+                <CodeXml aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
               )}
             </span>
           </li>
